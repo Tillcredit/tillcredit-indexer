@@ -1,0 +1,5 @@
+/bin/
+/tillcredit-indexer
+.env
+*.test
+coverage.out
