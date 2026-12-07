@@ -14,6 +14,9 @@ on Stellar, stores every event in Postgres, and serves the JSON API that the web
 history, stats and lot pages. On testnet it can also onboard a reviewer's wallet: it sends demo
 TUSDC and opens a credit line.
 
+**Live API (testnet):** [https://tillcredit-indexer.onrender.com/v1/health](https://tillcredit-indexer.onrender.com/v1/health), hosted on Render's free plan. After
+15 minutes without traffic it goes to sleep, so the first request can take about a minute.
+
 | Repo | Role |
 | --- | --- |
 | [tillcredit-contracts](https://github.com/Tillcredit/tillcredit-contracts) | Soroban contracts: `credit-pool`, `input-voucher`, `harvest-settlement` |
