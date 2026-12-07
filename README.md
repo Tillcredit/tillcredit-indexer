@@ -20,6 +20,8 @@ TUSDC and opens a credit line.
 | [tillcredit-app](https://github.com/Tillcredit/tillcredit-app) | Next.js web app and TypeScript SDK |
 | **tillcredit-indexer** | Event ingester, Postgres projections and REST API (this repo) |
 
+**Documentation:** [https://tillcredit.github.io/tillcredit-contracts/](https://tillcredit.github.io/tillcredit-contracts/)
+
 ## How it works
 
 ```
