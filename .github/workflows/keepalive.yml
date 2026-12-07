@@ -1,0 +1,24 @@
+name: Keep alive
+
+# Render's free plan sleeps a web service after 15 idle minutes. A sleeping indexer stops
+# following the chain and makes the first visitor wait about a minute, so ping it.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: ping /v1/health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: ping
+        env:
+          URL: ${{ vars.INDEXER_URL || 'https://tillcredit-indexer.onrender.com' }}
+        run: |
+          curl --fail --silent --show-error --max-time 120 \
+            --retry 3 --retry-delay 10 --retry-all-errors \
+            "$URL/v1/health"
