@@ -122,16 +122,15 @@ type LotDetail struct {
 
 func (s *Store) Health(ctx context.Context) (Health, error) {
 	var h Health
-	var closed *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT st.last_ledger, (SELECT max(closed_at) FROM events)
-		FROM ingest_state st WHERE st.id = 1`).Scan(&h.LastLedger, &closed)
+	// Lag is the time since the last successful ingest poll, not since the last event:
+	// a quiet chain is healthy, a stalled poller is not.
+	var polled time.Time
+	err := s.pool.QueryRow(ctx, `SELECT last_ledger, updated_at FROM ingest_state WHERE id = 1`).Scan(&h.LastLedger, &polled)
 	if err != nil {
 		return h, fmt.Errorf("health: %w", err)
 	}
-	h.OK = true
-	if closed != nil {
-		h.LagSeconds = int64(time.Since(*closed).Seconds())
-	}
+	h.LagSeconds = int64(time.Since(polled).Seconds())
+	h.OK = h.LastLedger > 0 && h.LagSeconds < 300
 	return h, nil
 }
 
