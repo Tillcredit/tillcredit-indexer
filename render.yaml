@@ -1,0 +1,41 @@
+# Render Blueprint: one Docker web service plus a managed Postgres.
+# Secrets (sync: false) are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: tillcredit-indexer
+    runtime: docker
+    plan: free
+    healthCheckPath: /v1/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tillcredit-db
+          property: connectionString
+      - key: RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: NETWORK_PASSPHRASE
+        value: Test SDF Network ; September 2015
+      - key: CREDIT_POOL_ID
+        value: CDVDQHT64F23WSYKJI5S5OAB23OF2N4DPMY4XR6ILZXZDNRLPETGXOLC
+      - key: INPUT_VOUCHER_ID
+        value: CBQLEXWSR7TIDWC223266VFYLCJZ5F2CN4DLYGZ6BPZ3N2XTHVZ36SMR
+      - key: HARVEST_SETTLEMENT_ID
+        value: CB4RRVJM5WMP5C2LYIZYPBDW6HV7UILMU4I2GGWMFBZJ6CJNXN26JTFD
+      - key: START_LEDGER
+        value: "6128690"
+      - key: CORS_ORIGINS
+        value: https://tillcredit.github.io
+      - key: TOKEN_ASSET
+        value: TUSDC:GD7ZCFI3RSQMW7UNFK7SZ25QGGJ2JXTOA3DPBSOSV5AHVHYAMZO5VGBV
+      - key: DEMO_ENABLED
+        value: "true"
+      - key: DEMO_ISSUER_SECRET
+        sync: false
+      - key: DEMO_ADMIN_SECRET
+        sync: false
+
+databases:
+  - name: tillcredit-db
+    plan: free
+    databaseName: tillcredit
+    user: tillcredit
