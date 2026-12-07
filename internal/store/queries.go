@@ -1,0 +1,318 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// JSON shapes below match packages/sdk/src/indexer.ts in tillcredit-app.
+
+type Health struct {
+	OK         bool  `json:"ok"`
+	LastLedger int64 `json:"last_ledger"`
+	LagSeconds int64 `json:"lag_seconds"`
+}
+
+type Stats struct {
+	Farmers       int64  `json:"farmers"`
+	Dealers       int64  `json:"dealers"`
+	Funders       int64  `json:"funders"`
+	RedeemedTotal string `json:"redeemed_total"`
+	RepaidTotal   string `json:"repaid_total"`
+	LotsSettled   int64  `json:"lots_settled"`
+	PaidToFarmers string `json:"paid_to_farmers"`
+	LevyTotal     string `json:"levy_total"`
+}
+
+type Activity struct {
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	ContractID string          `json:"contract_id"`
+	Ledger     int64           `json:"ledger"`
+	ClosedAt   time.Time       `json:"closed_at"`
+	TxHash     string          `json:"tx_hash"`
+	Topics     json.RawMessage `json:"topics"`
+	Data       json.RawMessage `json:"data"`
+}
+
+type Redemption struct {
+	EventID string    `json:"event_id"`
+	Farmer  string    `json:"farmer"`
+	Dealer  string    `json:"dealer"`
+	Amount  string    `json:"amount"`
+	Fee     string    `json:"fee"`
+	Invoice string    `json:"invoice"`
+	TxHash  string    `json:"tx_hash"`
+	At      time.Time `json:"at"`
+}
+
+type Payout struct {
+	EventID string    `json:"event_id"`
+	LotID   int64     `json:"lot_id"`
+	Farmer  string    `json:"farmer"`
+	Gross   string    `json:"gross"`
+	Levy    string    `json:"levy"`
+	Repaid  string    `json:"repaid"`
+	Paid    string    `json:"paid"`
+	TxHash  string    `json:"tx_hash"`
+	At      time.Time `json:"at"`
+}
+
+type CreditLine struct {
+	Farmer          string    `json:"farmer"`
+	CreditLimit     string    `json:"credit_limit"`
+	InterestBps     int       `json:"interest_bps"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	OpenedAt        time.Time `json:"opened_at"`
+	Drawn           string    `json:"drawn"`
+	PrincipalRepaid string    `json:"principal_repaid"`
+	InterestRepaid  string    `json:"interest_repaid"`
+	Fees            string    `json:"fees"`
+	WrittenOff      string    `json:"written_off"`
+}
+
+type FarmerHistory struct {
+	CreditLine  *CreditLine  `json:"credit_line"`
+	Redemptions []Redemption `json:"redemptions"`
+	Payouts     []Payout     `json:"payouts"`
+}
+
+type Dealer struct {
+	Address       string `json:"address"`
+	Approved      bool   `json:"approved"`
+	RedeemedTotal string `json:"redeemed_total"`
+	Redemptions   int64  `json:"redemptions"`
+}
+
+type Funder struct {
+	Address   string `json:"address"`
+	Shares    string `json:"shares"`
+	Deposited string `json:"deposited"`
+	Withdrawn string `json:"withdrawn"`
+}
+
+type Lot struct {
+	ID         int64     `json:"id"`
+	Buyer      string    `json:"buyer"`
+	Crop       string    `json:"crop"`
+	PricePerKg string    `json:"price_per_kg"`
+	TotalKg    string    `json:"total_kg"`
+	Status     string    `json:"status"`
+	PaidTotal  string    `json:"paid_total"`
+	LevyTotal  string    `json:"levy_total"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type Delivery struct {
+	Farmer string `json:"farmer"`
+	Kg     string `json:"kg"`
+}
+
+type LotDetail struct {
+	Lot        Lot        `json:"lot"`
+	Deliveries []Delivery `json:"deliveries"`
+	Payouts    []Payout   `json:"payouts"`
+}
+
+func (s *Store) Health(ctx context.Context) (Health, error) {
+	var h Health
+	var closed *time.Time
+	err := s.pool.QueryRow(ctx, `SELECT st.last_ledger, (SELECT max(closed_at) FROM events)
+		FROM ingest_state st WHERE st.id = 1`).Scan(&h.LastLedger, &closed)
+	if err != nil {
+		return h, fmt.Errorf("health: %w", err)
+	}
+	h.OK = true
+	if closed != nil {
+		h.LagSeconds = int64(time.Since(*closed).Seconds())
+	}
+	return h, nil
+}
+
+func (s *Store) Stats(ctx context.Context) (Stats, error) {
+	var st Stats
+	err := s.pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM credit_lines),
+		(SELECT count(*) FROM dealers WHERE approved),
+		(SELECT count(*) FROM funders WHERE shares > 0),
+		(SELECT coalesce(sum(amount), 0)::text FROM redemptions),
+		(SELECT coalesce(sum(principal_repaid + interest_repaid), 0)::text FROM credit_lines),
+		(SELECT count(*) FROM lots WHERE status = 'settled'),
+		(SELECT coalesce(sum(paid), 0)::text FROM payouts),
+		(SELECT coalesce(sum(levy), 0)::text FROM payouts)`).Scan(
+		&st.Farmers, &st.Dealers, &st.Funders, &st.RedeemedTotal, &st.RepaidTotal,
+		&st.LotsSettled, &st.PaidToFarmers, &st.LevyTotal)
+	if err != nil {
+		return st, fmt.Errorf("stats: %w", err)
+	}
+	return st, nil
+}
+
+func (s *Store) Activity(ctx context.Context, limit int) ([]Activity, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name, contract_id, ledger, closed_at, tx_hash, topics, data
+		FROM events ORDER BY ledger DESC, id DESC LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("activity: %w", err)
+	}
+	return collect(rows, func(r pgx.Row, a *Activity) error {
+		return r.Scan(&a.ID, &a.Name, &a.ContractID, &a.Ledger, &a.ClosedAt, &a.TxHash, &a.Topics, &a.Data)
+	})
+}
+
+const redemptionCols = `event_id, farmer, dealer, amount::text, fee::text, invoice, tx_hash, at`
+
+func scanRedemption(r pgx.Row, x *Redemption) error {
+	return r.Scan(&x.EventID, &x.Farmer, &x.Dealer, &x.Amount, &x.Fee, &x.Invoice, &x.TxHash, &x.At)
+}
+
+const payoutCols = `event_id, lot_id, farmer, gross::text, levy::text, repaid::text, paid::text, tx_hash, at`
+
+func scanPayout(r pgx.Row, p *Payout) error {
+	return r.Scan(&p.EventID, &p.LotID, &p.Farmer, &p.Gross, &p.Levy, &p.Repaid, &p.Paid, &p.TxHash, &p.At)
+}
+
+func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, error) {
+	h := FarmerHistory{Redemptions: []Redemption{}, Payouts: []Payout{}}
+	var c CreditLine
+	err := s.pool.QueryRow(ctx, `SELECT farmer, credit_limit::text, interest_bps, expires_at, opened_at, drawn::text,
+		principal_repaid::text, interest_repaid::text, fees::text, written_off::text
+		FROM credit_lines WHERE farmer = $1`, address).Scan(
+		&c.Farmer, &c.CreditLimit, &c.InterestBps, &c.ExpiresAt, &c.OpenedAt, &c.Drawn,
+		&c.PrincipalRepaid, &c.InterestRepaid, &c.Fees, &c.WrittenOff)
+	switch {
+	case err == nil:
+		h.CreditLine = &c
+	case !errors.Is(err, pgx.ErrNoRows):
+		return h, fmt.Errorf("credit line: %w", err)
+	}
+
+	rows, err := s.pool.Query(ctx, `SELECT `+redemptionCols+` FROM redemptions WHERE farmer = $1 ORDER BY at DESC LIMIT 100`, address)
+	if err != nil {
+		return h, fmt.Errorf("redemptions: %w", err)
+	}
+	if h.Redemptions, err = collect(rows, scanRedemption); err != nil {
+		return h, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT `+payoutCols+` FROM payouts WHERE farmer = $1 ORDER BY at DESC LIMIT 100`, address)
+	if err != nil {
+		return h, fmt.Errorf("payouts: %w", err)
+	}
+	if h.Payouts, err = collect(rows, scanPayout); err != nil {
+		return h, err
+	}
+	return h, nil
+}
+
+func (s *Store) Dealers(ctx context.Context) ([]Dealer, error) {
+	rows, err := s.pool.Query(ctx, `SELECT d.address, d.approved, coalesce(sum(r.amount), 0)::text, count(r.event_id)
+		FROM dealers d LEFT JOIN redemptions r ON r.dealer = d.address
+		GROUP BY d.address, d.approved ORDER BY d.approved DESC, d.address`)
+	if err != nil {
+		return nil, fmt.Errorf("dealers: %w", err)
+	}
+	return collect(rows, func(r pgx.Row, d *Dealer) error {
+		return r.Scan(&d.Address, &d.Approved, &d.RedeemedTotal, &d.Redemptions)
+	})
+}
+
+func (s *Store) DealerRedemptions(ctx context.Context, dealer string) ([]Redemption, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+redemptionCols+` FROM redemptions WHERE dealer = $1 ORDER BY at DESC LIMIT 200`, dealer)
+	if err != nil {
+		return nil, fmt.Errorf("dealer redemptions: %w", err)
+	}
+	return collect(rows, scanRedemption)
+}
+
+func (s *Store) Funder(ctx context.Context, address string) (Funder, error) {
+	f := Funder{Address: address, Shares: "0", Deposited: "0", Withdrawn: "0"}
+	err := s.pool.QueryRow(ctx, `SELECT shares::text, deposited::text, withdrawn::text FROM funders WHERE address = $1`, address).
+		Scan(&f.Shares, &f.Deposited, &f.Withdrawn)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return f, fmt.Errorf("funder: %w", err)
+	}
+	return f, nil
+}
+
+const lotCols = `id, buyer, crop, price_per_kg::text, total_kg::text, status, paid_total::text, levy_total::text, created_at, updated_at`
+
+func scanLot(r pgx.Row, l *Lot) error {
+	return r.Scan(&l.ID, &l.Buyer, &l.Crop, &l.PricePerKg, &l.TotalKg, &l.Status, &l.PaidTotal, &l.LevyTotal, &l.CreatedAt, &l.UpdatedAt)
+}
+
+// Lots lists lots, optionally filtered by buyer and status (empty = no filter).
+func (s *Store) Lots(ctx context.Context, buyer, status string) ([]Lot, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+lotCols+` FROM lots
+		WHERE ($1 = '' OR buyer = $1) AND ($2 = '' OR status = $2) ORDER BY id DESC LIMIT 200`, buyer, status)
+	if err != nil {
+		return nil, fmt.Errorf("lots: %w", err)
+	}
+	return collect(rows, scanLot)
+}
+
+func (s *Store) Lot(ctx context.Context, id int64) (LotDetail, error) {
+	d := LotDetail{Deliveries: []Delivery{}, Payouts: []Payout{}}
+	if err := scanLot(s.pool.QueryRow(ctx, `SELECT `+lotCols+` FROM lots WHERE id = $1`, id), &d.Lot); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return d, ErrNotFound
+		}
+		return d, fmt.Errorf("lot: %w", err)
+	}
+	rows, err := s.pool.Query(ctx, `SELECT farmer, kg::text FROM deliveries WHERE lot_id = $1 ORDER BY farmer`, id)
+	if err != nil {
+		return d, fmt.Errorf("deliveries: %w", err)
+	}
+	if d.Deliveries, err = collect(rows, func(r pgx.Row, x *Delivery) error { return r.Scan(&x.Farmer, &x.Kg) }); err != nil {
+		return d, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT `+payoutCols+` FROM payouts WHERE lot_id = $1 ORDER BY at, event_id`, id)
+	if err != nil {
+		return d, fmt.Errorf("payouts: %w", err)
+	}
+	if d.Payouts, err = collect(rows, scanPayout); err != nil {
+		return d, err
+	}
+	return d, nil
+}
+
+// Onboarded reports whether the demo endpoint already served this address.
+func (s *Store) Onboarded(ctx context.Context, address string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM demo_onboardings WHERE address = $1)`, address).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("onboarded: %w", err)
+	}
+	return ok, nil
+}
+
+// RecordOnboarding stores a completed demo onboarding.
+func (s *Store) RecordOnboarding(ctx context.Context, address, paymentTx, creditTx string) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO demo_onboardings (address, payment_tx, credit_tx) VALUES ($1, $2, $3)
+		ON CONFLICT (address) DO NOTHING`, address, paymentTx, creditTx)
+	if err != nil {
+		return fmt.Errorf("record onboarding: %w", err)
+	}
+	return nil
+}
+
+// collect scans every row into a slice; never returns nil so JSON encodes [] not null.
+func collect[T any](rows pgx.Rows, scan func(pgx.Row, *T) error) ([]T, error) {
+	defer rows.Close()
+	out := []T{}
+	for rows.Next() {
+		var v T
+		if err := scan(rows, &v); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows: %w", err)
+	}
+	return out, nil
+}
