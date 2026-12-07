@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="TillCredit">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14532d"/>
+      <stop offset="1" stop-color="#3f6212"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" fill="url(#g)"/>
+  <g fill="none" stroke="#bef264" stroke-opacity="0.18" stroke-width="3">
+    <path d="M0 250 Q300 200 600 250 T1200 250"/>
+    <path d="M0 270 Q300 220 600 270 T1200 270"/>
+    <path d="M0 290 Q300 240 600 290 T1200 290"/>
+  </g>
+  <g transform="translate(110 150)" fill="#bef264">
+    <rect x="-6" y="-10" width="12" height="70" rx="6"/>
+    <ellipse cx="-24" cy="-20" rx="22" ry="10" transform="rotate(-35 -24 -20)"/>
+    <ellipse cx="24" cy="-40" rx="22" ry="10" transform="rotate(35 24 -40)"/>
+    <ellipse cx="0" cy="-70" rx="10" ry="22"/>
+  </g>
+  <text x="180" y="150" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="76" font-weight="700" fill="#f7fee7">TillCredit</text>
+  <text x="184" y="200" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="28" fill="#d9f99d">Input credit for smallholder farmers, repaid from the harvest — on Stellar</text>
+</svg>
