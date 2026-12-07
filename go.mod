@@ -3,6 +3,7 @@ module github.com/Tillcredit/tillcredit-indexer
 go 1.26
 
 require (
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/stellar/go-stellar-sdk v0.9.0
 )
