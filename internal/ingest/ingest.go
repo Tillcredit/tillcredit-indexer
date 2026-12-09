@@ -19,6 +19,7 @@ import (
 // PageSize is the getEvents limit per request.
 const PageSize = 200
 
+// Ingester polls the RPC server for events from the configured contracts and applies them to the Store.
 type Ingester struct {
 	rpc         *rpcclient.Client
 	store       *store.Store
@@ -27,6 +28,7 @@ type Ingester struct {
 	interval    time.Duration
 }
 
+// New returns an Ingester that polls rpc every interval for events from contracts, starting at startLedger.
 func New(rpc *rpcclient.Client, st *store.Store, contracts []string, startLedger uint32, interval time.Duration) *Ingester {
 	return &Ingester{rpc: rpc, store: st, contracts: contracts, startLedger: startLedger, interval: interval}
 }
