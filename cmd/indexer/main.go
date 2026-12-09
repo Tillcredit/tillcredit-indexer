@@ -48,7 +48,7 @@ func run() error {
 	}
 	st := store.New(pool)
 	rpc := rpcclient.NewClient(cfg.RPCURL, &http.Client{Timeout: 30 * time.Second})
-	defer rpc.Close()
+	defer func() { _ = rpc.Close() }()
 
 	var onboarder api.Onboarder
 	if cfg.DemoEnabled {

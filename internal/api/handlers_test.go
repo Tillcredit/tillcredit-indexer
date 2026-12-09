@@ -77,7 +77,7 @@ func get(t *testing.T, srv *httptest.Server, path string, out any) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if out != nil {
 		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
 			t.Fatalf("%s: decode: %v", path, err)
@@ -157,7 +157,7 @@ func TestValidationAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode != 404 && res.StatusCode != 405 {
 		t.Fatalf("demo route should be disabled, got %d", res.StatusCode)
 	}
@@ -171,7 +171,7 @@ func TestCORS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.Header.Get("Access-Control-Allow-Origin") != "https://tillcredit.github.io" {
 		t.Fatal("allowed origin not echoed")
 	}
@@ -180,7 +180,7 @@ func TestCORS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal("unknown origin must not be allowed")
 	}

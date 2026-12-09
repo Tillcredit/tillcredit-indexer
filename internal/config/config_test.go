@@ -8,7 +8,7 @@ import (
 )
 
 func env(over map[string]string) func(string) string {
-	base := map[string]string{
+	base := map[string]string{ //nolint:gosec // public testnet contract IDs, not credentials
 		"DATABASE_URL":          "postgres://localhost/tc",
 		"RPC_URL":               "https://soroban-testnet.stellar.org",
 		"NETWORK_PASSPHRASE":    network.TestNetworkPassphrase,
