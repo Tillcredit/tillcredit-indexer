@@ -49,6 +49,19 @@ var Shapes = map[string]shape{
 	"farmer_paid":       {[]string{"lot_id", "farmer"}, []string{"gross", "levy", "repaid", "paid"}},
 	"lot_settled":       {[]string{"lot_id"}, []string{"levy_total"}},
 	"lot_cancelled":     {[]string{"lot_id"}, nil},
+
+	// Contracts v0.2.0.
+	"direct_repayment": {[]string{"farmer", "payer"}, []string{"amount"}},
+	"payout_held":      {[]string{"lot_id", "account"}, []string{"amount"}},
+	"payout_claimed":   {[]string{"account"}, []string{"amount"}},
+
+	// Governance events, emitted by all three contracts.
+	"admin_proposed":    {[]string{"new_admin"}, nil},
+	"admin_changed":     {[]string{"new_admin"}, nil},
+	"pause_changed":     {nil, []string{"paused"}},
+	"upgrade_scheduled": {nil, []string{"wasm_hash", "ready_at"}},
+	"upgrade_cancelled": {nil, []string{"wasm_hash"}},
+	"upgraded":          {nil, []string{"wasm_hash"}},
 }
 
 // Decode validates and decodes one RPC event. Unknown event names return ok=false with no

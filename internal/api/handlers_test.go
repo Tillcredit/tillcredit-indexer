@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	protocol "github.com/stellar/go-stellar-sdk/protocols/rpc"
 
 	"github.com/Tillcredit/tillcredit-indexer/internal/db"
@@ -19,7 +18,7 @@ import (
 )
 
 // These tests need a disposable Postgres: TEST_DATABASE_URL=postgres://… go test ./...
-// The schema is dropped and recreated on every run.
+// The tc_test_api schema is dropped and recreated on every run.
 func setup(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -27,15 +26,15 @@ func setup(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
+	pool, err := db.Connect(ctx, url, "tc_test_api")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
+	if _, err := pool.Exec(ctx, `DROP SCHEMA IF EXISTS tc_test_api CASCADE`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, pool); err != nil {
+	if err := db.Migrate(ctx, pool, "tc_test_api"); err != nil {
 		t.Fatal(err)
 	}
 	st := store.New(pool)
@@ -215,5 +214,48 @@ func TestSettlementProjection(t *testing.T) {
 	stats, _ := st.Stats(ctx)
 	if stats.PaidToFarmers != "1665000000" || stats.RepaidTotal != "540000000" || stats.LotsSettled != 1 {
 		t.Fatalf("stats after settle: %+v", stats)
+	}
+}
+
+func TestHeldPayoutAndDirectRepayment(t *testing.T) {
+	srv, st := setup(t)
+	ctx := context.Background()
+	lot, err := st.Lot(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, payer := lot.Deliveries[0].Farmer, lot.Lot.Buyer
+	mk := func(id, name string, topics []any, data map[string]any) events.Event {
+		return events.Event{ID: id, Ledger: 9_999_999, ClosedAt: time.Now().UTC(), TxHash: "t", ContractID: "C", Name: name, Topics: topics, Data: data}
+	}
+	apply := func(evs ...events.Event) {
+		t.Helper()
+		if _, err := st.ApplyPage(ctx, evs, "c", 9_999_999); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history := func() (h store.FarmerHistory) {
+		t.Helper()
+		if code := get(t, srv, "/v1/farmers/"+f, &h); code != 200 {
+			t.Fatalf("farmer %d", code)
+		}
+		return h
+	}
+	if h := history(); h.Held != "0" || h.Repayments == nil {
+		t.Fatalf("empty state wrong: %+v", h)
+	}
+	apply(
+		mk("y1", "direct_repayment", []any{"direct_repayment", f, payer}, map[string]any{"amount": "70"}),
+		mk("y2", "payout_held", []any{"payout_held", "1", f}, map[string]any{"amount": "300"}),
+		mk("y3", "payout_held", []any{"payout_held", "2", f}, map[string]any{"amount": "41"}),
+		mk("y4", "pause_changed", []any{"pause_changed"}, map[string]any{"paused": true}),
+	)
+	h := history()
+	if h.Held != "341" || len(h.Repayments) != 1 || h.Repayments[0].Payer != payer || h.Repayments[0].Amount != "70" {
+		t.Fatalf("after hold: %+v", h)
+	}
+	apply(mk("y5", "payout_claimed", []any{"payout_claimed", f}, map[string]any{"amount": "341"}))
+	if h := history(); h.Held != "0" {
+		t.Fatalf("after claim: %+v", h)
 	}
 }
