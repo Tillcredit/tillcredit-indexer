@@ -12,6 +12,7 @@ import (
 
 // JSON shapes below match packages/sdk/src/indexer.ts in tillcredit-app.
 
+// Health reports how far the indexer has got: its last processed ledger and its lag in seconds.
 type Health struct {
 	OK         bool  `json:"ok"`
 	LastLedger int64 `json:"last_ledger"`
@@ -21,6 +22,7 @@ type Health struct {
 	SkippedLedgers int64 `json:"skipped_ledgers"`
 }
 
+// Stats holds protocol-wide totals: counts of farmers, dealers and funders, and aggregate redeemed, repaid, paid-out and levy amounts.
 type Stats struct {
 	Farmers       int64  `json:"farmers"`
 	Dealers       int64  `json:"dealers"`
@@ -32,6 +34,7 @@ type Stats struct {
 	LevyTotal     string `json:"levy_total"`
 }
 
+// Activity is one indexed contract event, with its ledger, transaction hash and raw topics and data.
 type Activity struct {
 	ID         string          `json:"id"`
 	Name       string          `json:"name"`
@@ -43,6 +46,7 @@ type Activity struct {
 	Data       json.RawMessage `json:"data"`
 }
 
+// Redemption is a redemption event between a farmer and a dealer, with its amount, fee and invoice.
 type Redemption struct {
 	EventID string    `json:"event_id"`
 	Farmer  string    `json:"farmer"`
@@ -54,6 +58,7 @@ type Redemption struct {
 	At      time.Time `json:"at"`
 }
 
+// Payout is the settlement of a lot for a farmer: the gross amount, levy, amount repaid and amount paid.
 type Payout struct {
 	EventID string    `json:"event_id"`
 	LotID   int64     `json:"lot_id"`
@@ -66,6 +71,7 @@ type Payout struct {
 	At      time.Time `json:"at"`
 }
 
+// CreditLine is a farmer's credit line: its limit, interest rate in basis points, expiry, and running totals drawn, repaid, charged in fees and written off.
 type CreditLine struct {
 	Farmer          string    `json:"farmer"`
 	CreditLimit     string    `json:"credit_limit"`
@@ -97,6 +103,7 @@ type FarmerHistory struct {
 	Held string `json:"held"`
 }
 
+// Dealer is a dealer's address, approval status and redemption totals.
 type Dealer struct {
 	Address       string `json:"address"`
 	Approved      bool   `json:"approved"`
@@ -104,6 +111,7 @@ type Dealer struct {
 	Redemptions   int64  `json:"redemptions"`
 }
 
+// Funder is a funder's address with their share balance and deposited and withdrawn amounts.
 type Funder struct {
 	Address   string `json:"address"`
 	Shares    string `json:"shares"`
@@ -111,6 +119,7 @@ type Funder struct {
 	Withdrawn string `json:"withdrawn"`
 }
 
+// Lot is a buyer's crop lot, with its price per kg, total kg, status and payout and levy totals.
 type Lot struct {
 	ID         int64     `json:"id"`
 	Buyer      string    `json:"buyer"`
@@ -124,17 +133,20 @@ type Lot struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// Delivery is the quantity in kg that one farmer delivered to a lot.
 type Delivery struct {
 	Farmer string `json:"farmer"`
 	Kg     string `json:"kg"`
 }
 
+// LotDetail is a Lot together with its deliveries and payouts.
 type LotDetail struct {
 	Lot        Lot        `json:"lot"`
 	Deliveries []Delivery `json:"deliveries"`
 	Payouts    []Payout   `json:"payouts"`
 }
 
+// Health returns the last processed ledger and the indexer's lag.
 func (s *Store) Health(ctx context.Context) (Health, error) {
 	var h Health
 	// Lag is the time since the last successful ingest poll, not since the last event:
@@ -150,6 +162,7 @@ func (s *Store) Health(ctx context.Context) (Health, error) {
 	return h, nil
 }
 
+// Stats returns the protocol-wide totals.
 func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	var st Stats
 	err := s.pool.QueryRow(ctx, `SELECT
@@ -169,6 +182,7 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	return st, nil
 }
 
+// Activity returns up to limit indexed events.
 func (s *Store) Activity(ctx context.Context, limit int) ([]Activity, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, name, contract_id, ledger, closed_at, tx_hash, topics, data
 		FROM events ORDER BY ledger DESC, id DESC LIMIT $1`, limit)
@@ -192,6 +206,7 @@ func scanPayout(r pgx.Row, p *Payout) error {
 	return r.Scan(&p.EventID, &p.LotID, &p.Farmer, &p.Gross, &p.Levy, &p.Repaid, &p.Paid, &p.TxHash, &p.At)
 }
 
+// Farmer returns the credit line, redemptions and payouts for the farmer at address.
 func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, error) {
 	h := FarmerHistory{Redemptions: []Redemption{}, Payouts: []Payout{}, Repayments: []DirectRepayment{}, Held: "0"}
 	var c CreditLine
@@ -238,6 +253,7 @@ func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, erro
 	return h, nil
 }
 
+// Dealers returns all known dealers.
 func (s *Store) Dealers(ctx context.Context) ([]Dealer, error) {
 	rows, err := s.pool.Query(ctx, `SELECT d.address, d.approved, coalesce(sum(r.amount), 0)::text, count(r.event_id)
 		FROM dealers d LEFT JOIN redemptions r ON r.dealer = d.address
@@ -250,6 +266,7 @@ func (s *Store) Dealers(ctx context.Context) ([]Dealer, error) {
 	})
 }
 
+// DealerRedemptions returns the redemptions made at the given dealer.
 func (s *Store) DealerRedemptions(ctx context.Context, dealer string) ([]Redemption, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+redemptionCols+` FROM redemptions WHERE dealer = $1 ORDER BY at DESC LIMIT 200`, dealer)
 	if err != nil {
@@ -258,6 +275,7 @@ func (s *Store) DealerRedemptions(ctx context.Context, dealer string) ([]Redempt
 	return collect(rows, scanRedemption)
 }
 
+// Funder returns the funder at address.
 func (s *Store) Funder(ctx context.Context, address string) (Funder, error) {
 	f := Funder{Address: address, Shares: "0", Deposited: "0", Withdrawn: "0"}
 	err := s.pool.QueryRow(ctx, `SELECT shares::text, deposited::text, withdrawn::text FROM funders WHERE address = $1`, address).
@@ -284,6 +302,7 @@ func (s *Store) Lots(ctx context.Context, buyer, status string) ([]Lot, error) {
 	return collect(rows, scanLot)
 }
 
+// Lot returns the lot with the given id, with its deliveries and payouts.
 func (s *Store) Lot(ctx context.Context, id int64) (LotDetail, error) {
 	d := LotDetail{Deliveries: []Delivery{}, Payouts: []Payout{}}
 	if err := scanLot(s.pool.QueryRow(ctx, `SELECT `+lotCols+` FROM lots WHERE id = $1`, id), &d.Lot); err != nil {

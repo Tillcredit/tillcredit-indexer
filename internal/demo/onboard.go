@@ -44,6 +44,7 @@ type Result struct {
 	CreditTx    string `json:"credit_tx"`
 }
 
+// Onboarder onboards a demo farmer: it sends a payment and opens a credit line on-chain, then records both transactions.
 type Onboarder struct {
 	rpc        *rpcclient.Client
 	store      *store.Store
@@ -56,6 +57,7 @@ type Onboarder struct {
 	mu sync.Mutex
 }
 
+// New returns an Onboarder that submits transactions through rpc and records results in st.
 func New(rpc *rpcclient.Client, st *store.Store, passphrase, issuerSecret, adminSecret, tokenAsset, voucherID string) (*Onboarder, error) {
 	if passphrase == network.PublicNetworkPassphrase {
 		return nil, errors.New("demo onboarding is never allowed on the public network")
@@ -293,7 +295,11 @@ func openCreditArgs(farmer string, expires time.Time) ([]xdr.ScVal, error) {
 	addr := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &acc}
 	limit := xdr.Int128Parts{Hi: 0, Lo: xdr.Uint64(CreditLimit)}
 	bps := xdr.Uint32(InterestBps)
-	exp := xdr.Uint64(expires.Unix())
+	unix := expires.Unix()
+	if unix < 0 {
+	return nil, fmt.Errorf("expiry %s is before the Unix epoch", expires)
+	}
+	exp := xdr.Uint64(uint64(unix))
 	return []xdr.ScVal{
 		{Type: xdr.ScValTypeScvAddress, Address: &addr},
 		{Type: xdr.ScValTypeScvI128, I128: &limit},

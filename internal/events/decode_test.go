@@ -91,7 +91,8 @@ func u64V(n uint64) xdr.ScVal {
 }
 
 func i128V(n int64) xdr.ScVal {
-	p := xdr.Int128Parts{Hi: 0, Lo: xdr.Uint64(n)}
+	// Sign-extend: Hi is -1 for negative n and 0 otherwise.
+	p := xdr.Int128Parts{Hi: xdr.Int64(n >> 63), Lo: xdr.Uint64(n)} //nolint:gosec // intentional two's complement reinterpretation of n
 	return xdr.ScVal{Type: xdr.ScValTypeScvI128, I128: &p}
 }
 

@@ -32,6 +32,7 @@ type Ingester struct {
 	positionChecked bool
 }
 
+// New returns an Ingester that polls rpc every interval for events from contracts, starting at startLedger.
 func New(rpc *rpcclient.Client, st *store.Store, contracts []string, startLedger uint32, interval time.Duration) *Ingester {
 	return &Ingester{rpc: rpc, store: st, contracts: contracts, startLedger: startLedger, interval: interval}
 }

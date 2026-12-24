@@ -27,6 +27,7 @@ type Server struct {
 	demo    Onboarder
 }
 
+// New returns a Server that reads from st, allows CORS requests from origins, and uses demo for onboarding.
 func New(st *store.Store, origins []string, demo Onboarder) *Server {
 	return &Server{store: st, origins: origins, demo: demo}
 }
@@ -34,7 +35,7 @@ func New(st *store.Store, origins []string, demo Onboarder) *Server {
 // Handler builds the router.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, s.cors, requestLog)
+	r.Use(middleware.RequestID, middleware.Recoverer, s.cors, requestLog)
 	r.Use(middleware.Timeout(20 * time.Second))
 
 	r.Get("/", func(w http.ResponseWriter, _ *http.Request) {

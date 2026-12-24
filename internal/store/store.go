@@ -18,10 +18,12 @@ import (
 // ErrNotFound is returned by single-row reads that match nothing.
 var ErrNotFound = errors.New("not found")
 
+// Store persists indexed contract events in PostgreSQL and serves the read queries behind the API.
 type Store struct {
 	pool *pgxpool.Pool
 }
 
+// New returns a Store that uses pool for all database access.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 // Cursor returns the saved getEvents cursor ("" before the first page) and last ledger.
