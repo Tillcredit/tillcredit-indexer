@@ -38,12 +38,13 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	schema := db.SchemaFor(cfg.ContractIDs())
+	pool, err := db.Connect(ctx, cfg.DatabaseURL, schema)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	if err := db.Migrate(ctx, pool); err != nil {
+	if err := db.Migrate(ctx, pool, schema); err != nil {
 		return err
 	}
 	st := store.New(pool)

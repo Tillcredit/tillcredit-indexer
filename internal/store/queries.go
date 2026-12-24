@@ -17,6 +17,9 @@ type Health struct {
 	OK         bool  `json:"ok"`
 	LastLedger int64 `json:"last_ledger"`
 	LagSeconds int64 `json:"lag_seconds"`
+	// SkippedLedgers counts ledgers that left the RPC retention window before being read.
+	// Above zero, history and totals may be incomplete.
+	SkippedLedgers int64 `json:"skipped_ledgers"`
 }
 
 // Stats holds protocol-wide totals: counts of farmers, dealers and funders, and aggregate redeemed, repaid, paid-out and levy amounts.
@@ -82,11 +85,22 @@ type CreditLine struct {
 	WrittenOff      string    `json:"written_off"`
 }
 
-// FarmerHistory is a farmer's credit line (nil if none) together with their redemptions and payouts.
+type DirectRepayment struct {
+	EventID string    `json:"event_id"`
+	Farmer  string    `json:"farmer"`
+	Payer   string    `json:"payer"`
+	Amount  string    `json:"amount"`
+	TxHash  string    `json:"tx_hash"`
+	At      time.Time `json:"at"`
+}
+
 type FarmerHistory struct {
-	CreditLine  *CreditLine  `json:"credit_line"`
-	Redemptions []Redemption `json:"redemptions"`
-	Payouts     []Payout     `json:"payouts"`
+	CreditLine  *CreditLine       `json:"credit_line"`
+	Redemptions []Redemption      `json:"redemptions"`
+	Payouts     []Payout          `json:"payouts"`
+	Repayments  []DirectRepayment `json:"repayments"`
+	// Held is money waiting in the settlement contract for this farmer to claim.
+	Held string `json:"held"`
 }
 
 // Dealer is a dealer's address, approval status and redemption totals.
@@ -138,7 +152,8 @@ func (s *Store) Health(ctx context.Context) (Health, error) {
 	// Lag is the time since the last successful ingest poll, not since the last event:
 	// a quiet chain is healthy, a stalled poller is not.
 	var polled time.Time
-	err := s.pool.QueryRow(ctx, `SELECT last_ledger, updated_at FROM ingest_state WHERE id = 1`).Scan(&h.LastLedger, &polled)
+	err := s.pool.QueryRow(ctx, `SELECT last_ledger, updated_at, skipped_ledgers FROM ingest_state WHERE id = 1`).
+		Scan(&h.LastLedger, &polled, &h.SkippedLedgers)
 	if err != nil {
 		return h, fmt.Errorf("health: %w", err)
 	}
@@ -193,7 +208,7 @@ func scanPayout(r pgx.Row, p *Payout) error {
 
 // Farmer returns the credit line, redemptions and payouts for the farmer at address.
 func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, error) {
-	h := FarmerHistory{Redemptions: []Redemption{}, Payouts: []Payout{}}
+	h := FarmerHistory{Redemptions: []Redemption{}, Payouts: []Payout{}, Repayments: []DirectRepayment{}, Held: "0"}
 	var c CreditLine
 	err := s.pool.QueryRow(ctx, `SELECT farmer, credit_limit::text, interest_bps, expires_at, opened_at, drawn::text,
 		principal_repaid::text, interest_repaid::text, fees::text, written_off::text
@@ -220,6 +235,20 @@ func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, erro
 	}
 	if h.Payouts, err = collect(rows, scanPayout); err != nil {
 		return h, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT event_id, farmer, payer, amount::text, tx_hash, at
+		FROM direct_repayments WHERE farmer = $1 ORDER BY at DESC LIMIT 100`, address)
+	if err != nil {
+		return h, fmt.Errorf("direct repayments: %w", err)
+	}
+	if h.Repayments, err = collect(rows, func(r pgx.Row, d *DirectRepayment) error {
+		return r.Scan(&d.EventID, &d.Farmer, &d.Payer, &d.Amount, &d.TxHash, &d.At)
+	}); err != nil {
+		return h, err
+	}
+	err = s.pool.QueryRow(ctx, `SELECT amount::text FROM held_payouts WHERE account = $1`, address).Scan(&h.Held)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return h, fmt.Errorf("held payout: %w", err)
 	}
 	return h, nil
 }

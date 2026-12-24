@@ -40,6 +40,17 @@ func (s *Store) Cursor(ctx context.Context) (string, int64, error) {
 	return *cur, last, nil
 }
 
+// ResetCursor forgets the saved position after it fell out of the RPC retention window and
+// records how many ledgers could not be read, so /v1/health can report the gap.
+func (s *Store) ResetCursor(ctx context.Context, skipped int64) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE ingest_state SET cursor = NULL, skipped_ledgers = skipped_ledgers + $1 WHERE id = 1`, skipped)
+	if err != nil {
+		return fmt.Errorf("reset cursor: %w", err)
+	}
+	return nil
+}
+
 // ApplyPage applies a page of events and advances the cursor in one transaction, so a crash
 // can never record the cursor without the events or the reverse.
 func (s *Store) ApplyPage(ctx context.Context, evs []events.Event, cursor string, lastLedger int64) (int, error) {
@@ -245,6 +256,34 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 			return err
 		}
 		return exec(`UPDATE lots SET status = 'cancelled', updated_at = $2 WHERE id = $1`, id, at)
+
+	case "direct_repayment":
+		// The debt itself moves with the repayment_applied event of the same transaction.
+		v, err := amt(ev, "amount")
+		if err != nil {
+			return err
+		}
+		return exec(`INSERT INTO direct_repayments (event_id, farmer, payer, amount, tx_hash, at)
+			VALUES ($1, $2, $3, $4::numeric, $5, $6)`, ev.ID, ev.Topic(0), ev.Topic(1), v, ev.TxHash, at)
+
+	case "payout_held":
+		v, err := amt(ev, "amount")
+		if err != nil {
+			return err
+		}
+		return exec(`INSERT INTO held_payouts (account, amount) VALUES ($1, $2::numeric)
+			ON CONFLICT (account) DO UPDATE SET amount = held_payouts.amount + $2::numeric`, ev.Topic(1), v)
+
+	case "payout_claimed":
+		v, err := amt(ev, "amount")
+		if err != nil {
+			return err
+		}
+		return exec(`UPDATE held_payouts SET amount = amount - $2::numeric WHERE account = $1`, ev.Topic(0), v)
+
+	case "admin_proposed", "admin_changed", "pause_changed", "upgrade_scheduled", "upgrade_cancelled", "upgraded":
+		// Governance history is read from the event log through /v1/activity.
+		return nil
 
 	case "disbursed", "repaid", "loss_recorded":
 		// Pool-side mirrors of voucher events; kept in the event log only.

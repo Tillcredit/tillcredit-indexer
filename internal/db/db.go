@@ -11,14 +11,16 @@ import (
 )
 
 // Connect opens a pool and retries until Postgres answers or ctx ends. Managed databases
-// often accept connections a few seconds after the app container starts.
-func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+// often accept connections a few seconds after the app container starts. Every connection
+// works inside schema, which Migrate creates.
+func Connect(ctx context.Context, url, schema string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 	cfg.MaxConns = 10
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create pool: %w", err)
