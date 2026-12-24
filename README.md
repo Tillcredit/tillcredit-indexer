@@ -48,10 +48,10 @@ Soroban RPC getEvents ──► decode (XDR → typed event) ──► Postgres
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/v1/health` | last ingested ledger, seconds since last poll |
+| GET | `/v1/health` | last ingested ledger, seconds since last poll, ledgers missed |
 | GET | `/v1/stats` | farmers, dealers, funders, redeemed, repaid, paid to farmers, levy |
 | GET | `/v1/activity?limit=20` | latest decoded events (1–200) |
-| GET | `/v1/farmers/{G…}` | credit line, redemptions and harvest payouts |
+| GET | `/v1/farmers/{G…}` | credit line, redemptions, harvest payouts, direct repayments, money held to claim |
 | GET | `/v1/dealers` | dealers with redemption totals |
 | GET | `/v1/dealers/{G…}/redemptions` | one dealer's redemptions |
 | GET | `/v1/funders/{G…}` | shares, deposited and withdrawn |
@@ -75,7 +75,7 @@ go run ./cmd/indexer              # migrates, starts ingesting, serves :8080
 curl localhost:8080/v1/stats
 ```
 
-Tests need a disposable database, because the schema is dropped on every run:
+Tests drop and recreate their own `tc_test_*` schemas, so use a database you can spare:
 
 ```bash
 TEST_DATABASE_URL=postgres://localhost/tillcredit_test go test ./...
@@ -99,13 +99,24 @@ docker run --env-file .env -p 8080:8080 tillcredit-indexer
 See [`.env.example`](.env.example). Startup fails on any invalid value. `DEMO_ENABLED=true` is
 refused when `NETWORK_PASSPHRASE` is the public network.
 
-## Testnet deployment (v0.1.0)
+## Deployments and recovery
+
+- **Each set of contracts gets its own Postgres schema** (`tc_…`, derived from the three contract
+  ids). Lot ids restart at 1 on a new deployment, so sharing tables would mix two histories.
+  Changing the contract ids starts clean and keeps the old data.
+- **Losing the database, or a week offline, does not stop ingestion.** Public RPC keeps about 7
+  days of events. If the saved position is older than that, the indexer resumes from the oldest
+  ledger still available and reports the gap as `skipped_ledgers` in `/v1/health`. Above zero
+  means history and totals may be incomplete. Balances and debts shown in the app come from the
+  contracts and are not affected.
+
+## Testnet deployment (v0.2.0)
 
 | | Contract |
 | --- | --- |
-| credit-pool | [`CDVDQHT6…GXOLC`](https://stellar.expert/explorer/testnet/contract/CDVDQHT64F23WSYKJI5S5OAB23OF2N4DPMY4XR6ILZXZDNRLPETGXOLC) |
-| input-voucher | [`CBQLEXWS…36SMR`](https://stellar.expert/explorer/testnet/contract/CBQLEXWSR7TIDWC223266VFYLCJZ5F2CN4DLYGZ6BPZ3N2XTHVZ36SMR) |
-| harvest-settlement | [`CB4RRVJM…6JTFD`](https://stellar.expert/explorer/testnet/contract/CB4RRVJM5WMP5C2LYIZYPBDW6HV7UILMU4I2GGWMFBZJ6CJNXN26JTFD) |
+| credit-pool | [`CCG2N6DM…V6XE2`](https://stellar.expert/explorer/testnet/contract/CCG2N6DMY2VBSOHWXS3NBU7LGRVSR4GDZWD4O3DWMET3NYJYA4KV6XE2) |
+| input-voucher | [`CDBV2FAZ…DCBCX`](https://stellar.expert/explorer/testnet/contract/CDBV2FAZEBXJ3OCKW2VAO42NP3CBTYWIUI4P4OIHE2VUJCCX63IDCBCX) |
+| harvest-settlement | [`CBQXI6FE…BNIOU`](https://stellar.expert/explorer/testnet/contract/CBQXI6FE3WRO4IRSWWRPPNGCT3QOFQGBDX7G4QPA44FYTHCMCYOBNIOU) |
 
 ## Contributing
 

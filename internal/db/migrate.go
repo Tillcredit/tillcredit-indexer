@@ -16,8 +16,8 @@ import (
 var migrations embed.FS
 
 // Migrate applies every migrations/*.sql file not yet recorded, in name order, each in its
-// own transaction. An advisory lock keeps two instances from migrating at once.
-func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+// own transaction, inside schema. An advisory lock keeps two instances from migrating at once.
+func Migrate(ctx context.Context, pool *pgxpool.Pool, schema string) error {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire: %w", err)
@@ -29,6 +29,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(727001)`) }()
 
+	if _, err := conn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS `+pgx.Identifier{schema}.Sanitize()); err != nil {
+		return fmt.Errorf("create schema %s: %w", schema, err)
+	}
 	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
