@@ -135,8 +135,13 @@ func TestRPCErrorKeepsPosition(t *testing.T) {
 	step(t, in)
 	before, _, _ := st.Cursor(context.Background())
 	fake.fail = true
+	var failed []string
+	in.OnRPCError = func(method string) { failed = append(failed, method) }
 	if _, err := in.Step(context.Background()); err == nil {
 		t.Fatal("want an error")
+	}
+	if len(failed) != 1 || failed[0] != "getEvents" {
+		t.Fatalf("reported failures: %v", failed)
 	}
 	after, _, _ := st.Cursor(context.Background())
 	if before == "" || before != after {

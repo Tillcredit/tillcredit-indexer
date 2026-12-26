@@ -19,6 +19,7 @@ import (
 	"github.com/Tillcredit/tillcredit-indexer/internal/db"
 	"github.com/Tillcredit/tillcredit-indexer/internal/demo"
 	"github.com/Tillcredit/tillcredit-indexer/internal/ingest"
+	"github.com/Tillcredit/tillcredit-indexer/internal/metrics"
 	"github.com/Tillcredit/tillcredit-indexer/internal/reconcile"
 	"github.com/Tillcredit/tillcredit-indexer/internal/store"
 )
@@ -57,6 +58,7 @@ func run() error {
 	}
 	rec := reconcile.New(reconcile.RPC{Client: rpc}, st, cfg.CreditPoolID, cfg.InputVoucherID)
 
+	mx := metrics.New(st, rec.Last)
 	var onboarder api.Onboarder
 	if cfg.DemoEnabled {
 		o, err := demo.New(rpc, st, cfg.NetworkPassphrase, cfg.DemoIssuerSecret, cfg.DemoAdminSecret, cfg.TokenAsset, cfg.InputVoucherID)
@@ -70,14 +72,16 @@ func run() error {
 		Addr: fmt.Sprintf(":%d", cfg.Port),
 		Handler: api.New(st, api.Options{
 			Origins: cfg.CORSOrigins, Contracts: cfg.ContractIDs(), Demo: onboarder,
-			DemoPerIP: cfg.DemoPerIP, DemoTotal: cfg.DemoTotal, Reconciliation: rec.Last,
+			DemoPerIP: cfg.DemoPerIP, DemoTotal: cfg.DemoTotal, Reconciliation: rec.Last, Metrics: mx,
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      120 * time.Second,
 	}
+	ing := ingest.New(rpc, st, cfg.ContractIDs(), cfg.StartLedger, cfg.PollInterval)
+	ing.OnRPCError = mx.RPCError
 	errc := make(chan error, 2)
 	go func() {
-		errc <- ingest.New(rpc, st, cfg.ContractIDs(), cfg.StartLedger, cfg.PollInterval).Run(ctx)
+		errc <- ing.Run(ctx)
 	}()
 	if cfg.ReconcileInterval > 0 {
 		go rec.Run(ctx, cfg.ReconcileInterval)

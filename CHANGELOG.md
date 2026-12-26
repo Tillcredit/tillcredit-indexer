@@ -9,6 +9,10 @@
 - **History survives a lost database.** `/v1/export` serves every event, a daily workflow publishes
   it, and an empty database restores from it at startup.
 - Contracts v0.3.0: withdrawal queue (`/v1/withdrawals`, and `queued` on funders) and operator events.
+- **Paging** through the whole history: `/v2/activity` and `/v2/lots` return `{items, next_cursor}`.
+  `/v1` is unchanged.
+- **Prometheus metrics** at `/metrics`: ingest lag, events by name, RPC errors, latency by route,
+  skipped ledgers and mismatches with the contracts.
 - OpenAPI 3.1 spec at `/v1/openapi.json`. Tests fail if it and the code disagree.
 - Rate limit on testnet onboarding: 3 per hour per IP and 60 in total, both configurable.
 

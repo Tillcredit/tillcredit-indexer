@@ -29,6 +29,8 @@ type Ingester struct {
 	contracts   []string
 	startLedger uint32
 	interval    time.Duration
+	// OnRPCError, when set, is told the method of every failed RPC call.
+	OnRPCError func(method string)
 	// positionChecked is set once the position is known to be inside the retention window.
 	positionChecked bool
 }
@@ -97,6 +99,7 @@ func (in *Ingester) Step(ctx context.Context) (bool, error) {
 
 	resp, err := in.rpc.GetEvents(ctx, req)
 	if err != nil {
+		in.rpcFailed(ctx, "getEvents")
 		return false, fmt.Errorf("getEvents: %w", err)
 	}
 
@@ -120,6 +123,13 @@ func (in *Ingester) Step(ctx context.Context) (bool, error) {
 	return len(resp.Events) == PageSize, nil
 }
 
+// rpcFailed reports a failed call, unless it failed because the process is stopping.
+func (in *Ingester) rpcFailed(ctx context.Context, method string) {
+	if in.OnRPCError != nil && ctx.Err() == nil {
+		in.OnRPCError(method)
+	}
+}
+
 // recoverPosition checks the read position against the RPC server's oldest ledger, once per
 // process start. Public RPC keeps about 7 days. After a longer outage, or on a new database,
 // the position no longer exists and getEvents would fail forever. In that case ingestion
@@ -134,6 +144,7 @@ func (in *Ingester) recoverPosition(ctx context.Context, cursor *string, last in
 	}
 	h, err := in.rpc.GetHealth(ctx)
 	if err != nil {
+		in.rpcFailed(ctx, "getHealth")
 		return 0, fmt.Errorf("getHealth: %w", err)
 	}
 	// The next ledger to read: after the last one seen, or the configured start.

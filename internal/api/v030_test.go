@@ -239,6 +239,7 @@ func TestOpenAPISchemasMatchTheJSON(t *testing.T) {
 		"CreditLine": store.CreditLine{}, "FarmerHistory": store.FarmerHistory{}, "Dealer": store.Dealer{},
 		"Funder": store.Funder{}, "Withdrawal": store.Withdrawal{}, "Lot": store.Lot{},
 		"Delivery": store.Delivery{}, "LotDetail": store.LotDetail{},
+		"ActivityPage": page[store.Activity]{}, "LotPage": page[store.Lot]{},
 	} {
 		raw, err := json.Marshal(v)
 		if err != nil {

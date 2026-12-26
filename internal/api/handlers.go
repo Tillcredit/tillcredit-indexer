@@ -45,15 +45,24 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
+// limitParam reads ?limit= (1–200, default 20).
+func limitParam(w http.ResponseWriter, r *http.Request) (int, bool) {
+	v := r.URL.Query().Get("limit")
+	if v == "" {
+		return 20, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 200 {
+		writeError(w, http.StatusBadRequest, "bad_limit", "limit must be 1–200")
+		return 0, false
+	}
+	return n, true
+}
+
 func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
-	limit := 20
-	if v := r.URL.Query().Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 200 {
-			writeError(w, http.StatusBadRequest, "bad_limit", "limit must be 1–200")
-			return
-		}
-		limit = n
+	limit, ok := limitParam(w, r)
+	if !ok {
+		return
 	}
 	a, err := s.store.Activity(r.Context(), limit)
 	if err != nil {
@@ -143,15 +152,24 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 
 var lotStatuses = map[string]bool{"": true, "open": true, "paid": true, "settled": true, "cancelled": true}
 
-func (s *Server) lots(w http.ResponseWriter, r *http.Request) {
+// lotFilter reads and validates ?buyer= and ?status=.
+func lotFilter(w http.ResponseWriter, r *http.Request) (buyer, status string, ok bool) {
 	q := r.URL.Query()
-	buyer, status := q.Get("buyer"), q.Get("status")
+	buyer, status = q.Get("buyer"), q.Get("status")
 	if buyer != "" && !validAddress(buyer) {
 		writeError(w, http.StatusBadRequest, "bad_address", "buyer must be a G… or C… address")
-		return
+		return "", "", false
 	}
 	if !lotStatuses[status] {
 		writeError(w, http.StatusBadRequest, "bad_status", "status must be open, paid, settled or cancelled")
+		return "", "", false
+	}
+	return buyer, status, true
+}
+
+func (s *Server) lots(w http.ResponseWriter, r *http.Request) {
+	buyer, status, ok := lotFilter(w, r)
+	if !ok {
 		return
 	}
 	l, err := s.store.Lots(r.Context(), buyer, status)
