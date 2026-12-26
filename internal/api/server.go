@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Tillcredit/tillcredit-indexer/internal/metrics"
 	"github.com/Tillcredit/tillcredit-indexer/internal/store"
 )
 
@@ -33,6 +34,8 @@ type Options struct {
 	DemoPerIP, DemoTotal int
 	// Reconciliation returns the last comparison with the contracts, or nil.
 	Reconciliation func() *store.Reconciliation
+	// Metrics enables GET /metrics when set.
+	Metrics *metrics.Metrics
 }
 
 // Server wires handlers to the store.
@@ -61,7 +64,7 @@ func (s *Server) Handler() http.Handler { return s.router() }
 
 func (s *Server) router() chi.Router {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer, s.cors, requestLog)
+	r.Use(middleware.RequestID, middleware.Recoverer, s.cors, s.observe)
 	r.Use(middleware.Timeout(20 * time.Second))
 
 	r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
@@ -86,6 +89,13 @@ func (s *Server) router() chi.Router {
 		if s.opt.Demo != nil {
 			r.Post("/demo/onboard", s.onboard)
 		}
+	})
+	if s.opt.Metrics != nil {
+		r.Method(http.MethodGet, "/metrics", s.opt.Metrics.Handler())
+	}
+	r.Route("/v2", func(r chi.Router) {
+		r.Get("/activity", s.activityV2)
+		r.Get("/lots", s.lotsV2)
 	})
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")
@@ -112,11 +122,15 @@ func (s *Server) cors(next http.Handler) http.Handler {
 	})
 }
 
-func requestLog(next http.Handler) http.Handler {
+// observe logs and measures every request.
+func (s *Server) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		start := time.Now()
 		next.ServeHTTP(ww, r)
+		if s.opt.Metrics != nil {
+			s.opt.Metrics.ObserveHTTP(r.Method, chi.RouteContext(r.Context()).RoutePattern(), ww.Status(), time.Since(start))
+		}
 		slog.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
 			"ms", time.Since(start).Milliseconds(), "req_id", middleware.GetReqID(r.Context()))
 	})

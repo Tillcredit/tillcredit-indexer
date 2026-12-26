@@ -60,6 +60,9 @@ Soroban RPC getEvents ──► decode (XDR → typed event) ──► Postgres
 | GET | `/v1/withdrawals?funder=&status=` | withdrawal queue (`waiting`, `paid`, `returned`) |
 | GET | `/v1/lots?buyer=&status=` | lots (`open`, `paid`, `settled`, `cancelled`) |
 | GET | `/v1/lots/{id}` | lot, deliveries and payouts |
+| GET | `/v2/activity?limit=&cursor=` | every event, newest first, in pages: `{items, next_cursor}` |
+| GET | `/v2/lots?buyer=&status=&limit=&cursor=` | every lot, newest first, in pages |
+| GET | `/metrics` | Prometheus metrics |
 | GET | `/v1/export` | every event as JSON Lines, to restore a database |
 | GET | `/v1/openapi.json` | OpenAPI 3.1 description of this API ([source](internal/api/openapi.json)) |
 | POST | `/v1/demo/onboard` | **testnet only**: `{"address":"G…"}` gets 500 TUSDC and a 300 TUSDC credit line (8%, 120 days), once per address, 3 per hour per IP |
@@ -88,6 +91,22 @@ TEST_DATABASE_URL=postgres://localhost/tillcredit_test go test ./...
 
 The event decoder tests run against real `getEvents` output from the testnet deployment
 (`internal/events/testdata/testnet_events.json`).
+
+### Monitoring
+
+`/metrics` is in the Prometheus text format. Useful alerts:
+
+| Alert when | Meaning |
+| --- | --- |
+| `tillcredit_ingest_lag_seconds > 300` | ingestion has stopped |
+| `delta(tillcredit_skipped_ledgers[1h]) > 0` | history was lost and needs a snapshot restore |
+| `tillcredit_reconciliation_mismatches > 0` | the index disagrees with the contracts |
+| `tillcredit_database_up == 0` | the database can't be read |
+
+### Reading the whole history
+
+`/v1` lists return the newest rows only. `/v2` lists return `{"items": [...], "next_cursor": "..."}`:
+pass `next_cursor` back as `?cursor=` until it is `null`. New events never shift a page.
 
 ### Docker / Render
 
