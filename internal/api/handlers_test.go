@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,9 +66,20 @@ func setup(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatalf("re-apply: n=%d err=%v", n, err)
 	}
 
-	srv := httptest.NewServer(New(st, []string{"https://tillcredit.github.io"}, nil).Handler())
+	srv := httptest.NewServer(New(st, Options{Origins: []string{"https://tillcredit.github.io"}, Contracts: fixtureContracts(evs)}).Handler())
 	t.Cleanup(srv.Close)
 	return srv, st
+}
+
+// fixtureContracts lists the contracts the fixture events came from.
+func fixtureContracts(evs []events.Event) []string {
+	var ids []string
+	for _, e := range evs {
+		if !slices.Contains(ids, e.ContractID) {
+			ids = append(ids, e.ContractID)
+		}
+	}
+	return ids
 }
 
 func get(t *testing.T, srv *httptest.Server, path string, out any) int {

@@ -25,11 +25,18 @@ type Config struct {
 	StartLedger       uint32
 	PollInterval      time.Duration
 	CORSOrigins       []string
+	// SnapshotURL is loaded into an empty database at startup. Optional.
+	SnapshotURL string
+	// ReconcileInterval is how often the index is compared with the contracts. Zero turns it off.
+	ReconcileInterval time.Duration
 
 	DemoEnabled      bool
 	DemoIssuerSecret string
 	DemoAdminSecret  string
 	TokenAsset       string
+	// DemoPerIP and DemoTotal cap onboardings per hour.
+	DemoPerIP int
+	DemoTotal int
 }
 
 // ContractIDs returns the three TillCredit contract ids.
@@ -64,6 +71,9 @@ func Load(getenv func(string) string) (Config, error) {
 		SettlementID:      contract("HARVEST_SETTLEMENT_ID"),
 		Port:              8080,
 		PollInterval:      5 * time.Second,
+		ReconcileInterval: 10 * time.Minute,
+		DemoPerIP:         3,
+		DemoTotal:         60,
 	}
 
 	if v := getenv("PORT"); v != "" {
@@ -86,6 +96,28 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("POLL_INTERVAL %q must be a duration of at least 1s", v))
 		}
 		c.PollInterval = d
+	}
+	if v := getenv("RECONCILE_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || (d != 0 && d < time.Minute) {
+			errs = append(errs, fmt.Errorf("RECONCILE_INTERVAL %q must be 0 or at least 1m", v))
+		}
+		c.ReconcileInterval = d
+	}
+	if v := getenv("SNAPSHOT_URL"); v != "" {
+		if !strings.HasPrefix(v, "https://") {
+			errs = append(errs, errors.New("SNAPSHOT_URL must start with https://"))
+		}
+		c.SnapshotURL = v
+	}
+	for k, dst := range map[string]*int{"DEMO_LIMIT_PER_IP": &c.DemoPerIP, "DEMO_LIMIT_TOTAL": &c.DemoTotal} {
+		if v := getenv(k); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				errs = append(errs, fmt.Errorf("%s %q must be a positive integer", k, v))
+			}
+			*dst = n
+		}
 	}
 	for _, o := range strings.Split(req("CORS_ORIGINS"), ",") {
 		if o = strings.TrimSpace(o); o != "" {

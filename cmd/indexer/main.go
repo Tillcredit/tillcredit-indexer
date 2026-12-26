@@ -19,6 +19,7 @@ import (
 	"github.com/Tillcredit/tillcredit-indexer/internal/db"
 	"github.com/Tillcredit/tillcredit-indexer/internal/demo"
 	"github.com/Tillcredit/tillcredit-indexer/internal/ingest"
+	"github.com/Tillcredit/tillcredit-indexer/internal/reconcile"
 	"github.com/Tillcredit/tillcredit-indexer/internal/store"
 )
 
@@ -51,6 +52,11 @@ func run() error {
 	rpc := rpcclient.NewClient(cfg.RPCURL, &http.Client{Timeout: 30 * time.Second})
 	defer func() { _ = rpc.Close() }()
 
+	if cfg.SnapshotURL != "" {
+		restore(ctx, st, cfg.SnapshotURL, cfg.ContractIDs())
+	}
+	rec := reconcile.New(reconcile.RPC{Client: rpc}, st, cfg.CreditPoolID, cfg.InputVoucherID)
+
 	var onboarder api.Onboarder
 	if cfg.DemoEnabled {
 		o, err := demo.New(rpc, st, cfg.NetworkPassphrase, cfg.DemoIssuerSecret, cfg.DemoAdminSecret, cfg.TokenAsset, cfg.InputVoucherID)
@@ -61,8 +67,11 @@ func run() error {
 	}
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           api.New(st, cfg.CORSOrigins, onboarder).Handler(),
+		Addr: fmt.Sprintf(":%d", cfg.Port),
+		Handler: api.New(st, api.Options{
+			Origins: cfg.CORSOrigins, Contracts: cfg.ContractIDs(), Demo: onboarder,
+			DemoPerIP: cfg.DemoPerIP, DemoTotal: cfg.DemoTotal, Reconciliation: rec.Last,
+		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      120 * time.Second,
 	}
@@ -70,6 +79,9 @@ func run() error {
 	go func() {
 		errc <- ingest.New(rpc, st, cfg.ContractIDs(), cfg.StartLedger, cfg.PollInterval).Run(ctx)
 	}()
+	if cfg.ReconcileInterval > 0 {
+		go rec.Run(ctx, cfg.ReconcileInterval)
+	}
 	go func() {
 		slog.Info("listening", "port", cfg.Port, "demo", cfg.DemoEnabled)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -88,4 +100,35 @@ func run() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// restore fills an empty database from a published snapshot, so a replaced database keeps the
+// history that public RPC servers have dropped. A failure is logged, not fatal: ingestion still
+// works from the oldest ledger available, and /v1/health reports the gap.
+func restore(ctx context.Context, st *store.Store, url string, contracts []string) {
+	if _, last, err := st.Cursor(ctx); err != nil || last > 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	n, err := func() (int, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return 0, err
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = res.Body.Close() }()
+		if res.StatusCode != http.StatusOK {
+			return 0, fmt.Errorf("snapshot: HTTP %d", res.StatusCode)
+		}
+		return st.Import(ctx, res.Body, contracts)
+	}()
+	if err != nil {
+		slog.Error("snapshot not restored", "err", err, "events", n)
+		return
+	}
+	slog.Info("snapshot restored", "events", n)
 }

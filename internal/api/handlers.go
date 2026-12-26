@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -28,6 +29,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	if s.opt.Reconciliation != nil {
+		h.Reconciliation = s.opt.Reconciliation()
 	}
 	writeJSON(w, http.StatusOK, h)
 }
@@ -107,6 +111,36 @@ func (s *Server) funder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, f)
 }
 
+var withdrawalStatuses = map[string]bool{"": true, "waiting": true, "paid": true, "returned": true}
+
+func (s *Server) withdrawals(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	funder, status := q.Get("funder"), q.Get("status")
+	if funder != "" && !validAddress(funder) {
+		writeError(w, http.StatusBadRequest, "bad_address", "funder must be a G… or C… address")
+		return
+	}
+	if !withdrawalStatuses[status] {
+		writeError(w, http.StatusBadRequest, "bad_status", "status must be waiting, paid or returned")
+		return
+	}
+	l, err := s.store.Withdrawals(r.Context(), funder, status)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
+}
+
+// export streams a snapshot of every event. See store.Export.
+func (s *Server) export(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if err := s.store.Export(r.Context(), w, s.opt.Contracts); err != nil {
+		// Bytes may already be out. The header's event count tells the reader it is cut short.
+		slog.Error("export failed", "err", err)
+	}
+}
+
 var lotStatuses = map[string]bool{"": true, "open": true, "paid": true, "settled": true, "cancelled": true}
 
 func (s *Server) lots(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +189,12 @@ func (s *Server) onboard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_address", "address must be a G… account")
 		return
 	}
-	res, err := s.demo.Onboard(r, body.Address)
+	if wait, ok := s.limit.allow(clientIP(r)); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many onboardings right now, try again later")
+		return
+	}
+	res, err := s.opt.Demo.Onboard(r, body.Address)
 	if err != nil {
 		if ue, ok := err.(UserError); ok {
 			writeError(w, ue.Status, ue.Code, ue.Message)
