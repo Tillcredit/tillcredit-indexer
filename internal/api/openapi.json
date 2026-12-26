@@ -1,0 +1,1297 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TillCredit indexer API",
+    "version": "0.3.0",
+    "description": "Read-only history of the TillCredit contracts on Stellar testnet. Balances and debts should be read from the contracts; this API serves history and totals.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://tillcredit-indexer.onrender.com"
+    }
+  ],
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "summary": "Ingestion status and the last check against the contracts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stats": {
+      "get": {
+        "summary": "Protocol totals",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity": {
+      "get": {
+        "summary": "Latest contract events",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Activity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          }
+        ]
+      }
+    },
+    "/v1/farmers/{address}": {
+      "get": {
+        "summary": "One farmer's credit line and history",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmerHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Stellar G… or C… address"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/dealers": {
+      "get": {
+        "summary": "Agro-dealers and their totals",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Dealer"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dealers/{address}/redemptions": {
+      "get": {
+        "summary": "One dealer's redemptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Redemption"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Stellar G… or C… address"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/funders/{address}": {
+      "get": {
+        "summary": "One funder's position",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Funder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Stellar G… or C… address"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/withdrawals": {
+      "get": {
+        "summary": "Withdrawal queue, waiting entries first",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Withdrawal"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "funder",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Stellar G… or C… address"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "paid",
+                "returned"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/v1/lots": {
+      "get": {
+        "summary": "Harvest lots",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Lot"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "buyer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Stellar G… or C… address"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "paid",
+                "settled",
+                "cancelled"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/v1/lots/{id}": {
+      "get": {
+        "summary": "One lot with deliveries and payouts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such lot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/export": {
+      "get": {
+        "summary": "Every event as JSON Lines, for restoring a database",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "A header line, then one event per line"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "This document",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/demo/onboard": {
+      "post": {
+        "summary": "Testnet only: send demo TUSDC and open a demo credit line",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad address or no trustline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already onboarded or still in debt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many onboardings this hour; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "address"
+                ],
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "description": "Stellar G… or C… address"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": [
+          "ok",
+          "last_ledger",
+          "lag_seconds",
+          "skipped_ledgers",
+          "reconciliation"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "last_ledger": {
+            "type": "integer"
+          },
+          "lag_seconds": {
+            "type": "integer"
+          },
+          "skipped_ledgers": {
+            "type": "integer",
+            "description": "Ledgers that expired before they were read. Above 0, history may be incomplete."
+          },
+          "reconciliation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reconciliation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Reconciliation": {
+        "type": "object",
+        "required": [
+          "checked_at",
+          "checks",
+          "mismatches"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checks": {
+            "type": "integer"
+          },
+          "mismatches": {
+            "type": "integer",
+            "description": "Indexed values that differ from the contracts"
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "required": [
+          "farmers",
+          "dealers",
+          "funders",
+          "redeemed_total",
+          "repaid_total",
+          "lots_settled",
+          "paid_to_farmers",
+          "levy_total"
+        ],
+        "properties": {
+          "farmers": {
+            "type": "integer"
+          },
+          "dealers": {
+            "type": "integer"
+          },
+          "funders": {
+            "type": "integer"
+          },
+          "redeemed_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "repaid_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "lots_settled": {
+            "type": "integer"
+          },
+          "paid_to_farmers": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "levy_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          }
+        }
+      },
+      "Activity": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "contract_id",
+          "ledger",
+          "closed_at",
+          "tx_hash",
+          "topics",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contract_id": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tx_hash": {
+            "type": "string",
+            "description": "Transaction hash"
+          },
+          "topics": {
+            "type": "array"
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      },
+      "Redemption": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "farmer",
+          "dealer",
+          "amount",
+          "fee",
+          "invoice",
+          "tx_hash",
+          "at"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "farmer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "dealer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "fee": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "invoice": {
+            "type": "string",
+            "description": "SHA-256 of the dealer's receipt"
+          },
+          "tx_hash": {
+            "type": "string",
+            "description": "Transaction hash"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Payout": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "lot_id",
+          "farmer",
+          "gross",
+          "levy",
+          "repaid",
+          "paid",
+          "tx_hash",
+          "at"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "lot_id": {
+            "type": "integer"
+          },
+          "farmer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "gross": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "levy": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "repaid": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "paid": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "tx_hash": {
+            "type": "string",
+            "description": "Transaction hash"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DirectRepayment": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "farmer",
+          "payer",
+          "amount",
+          "tx_hash",
+          "at"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "farmer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "payer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "tx_hash": {
+            "type": "string",
+            "description": "Transaction hash"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreditLine": {
+        "type": "object",
+        "required": [
+          "farmer",
+          "credit_limit",
+          "interest_bps",
+          "expires_at",
+          "opened_at",
+          "drawn",
+          "principal_repaid",
+          "interest_repaid",
+          "fees",
+          "written_off"
+        ],
+        "properties": {
+          "farmer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "credit_limit": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "interest_bps": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "drawn": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "principal_repaid": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "interest_repaid": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "fees": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "written_off": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          }
+        }
+      },
+      "FarmerHistory": {
+        "type": "object",
+        "required": [
+          "credit_line",
+          "redemptions",
+          "payouts",
+          "repayments",
+          "held"
+        ],
+        "properties": {
+          "credit_line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreditLine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redemptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Redemption"
+            }
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Payout"
+            }
+          },
+          "repayments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectRepayment"
+            }
+          },
+          "held": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          }
+        }
+      },
+      "Dealer": {
+        "type": "object",
+        "required": [
+          "address",
+          "approved",
+          "redeemed_total",
+          "redemptions"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "redeemed_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "redemptions": {
+            "type": "integer"
+          }
+        }
+      },
+      "Funder": {
+        "type": "object",
+        "required": [
+          "address",
+          "shares",
+          "queued",
+          "deposited",
+          "withdrawn"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "shares": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "queued": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "deposited": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "withdrawn": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          }
+        }
+      },
+      "Withdrawal": {
+        "type": "object",
+        "required": [
+          "id",
+          "funder",
+          "shares",
+          "shares_left",
+          "paid",
+          "status",
+          "queued_at",
+          "updated_at",
+          "tx_hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "funder": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "shares": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "shares_left": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "paid": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "paid",
+              "returned"
+            ]
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tx_hash": {
+            "type": "string",
+            "description": "Transaction hash"
+          }
+        }
+      },
+      "Lot": {
+        "type": "object",
+        "required": [
+          "id",
+          "buyer",
+          "crop",
+          "price_per_kg",
+          "total_kg",
+          "status",
+          "paid_total",
+          "levy_total",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "buyer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "crop": {
+            "type": "string"
+          },
+          "price_per_kg": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "total_kg": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "paid",
+              "settled",
+              "cancelled"
+            ]
+          },
+          "paid_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "levy_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "farmer",
+          "kg"
+        ],
+        "properties": {
+          "farmer": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "kg": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          }
+        }
+      },
+      "LotDetail": {
+        "type": "object",
+        "required": [
+          "lot",
+          "deliveries",
+          "payouts"
+        ],
+        "properties": {
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            }
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Payout"
+            }
+          }
+        }
+      },
+      "OnboardResult": {
+        "type": "object",
+        "required": [
+          "address",
+          "minted",
+          "credit_limit",
+          "payment_tx",
+          "credit_tx"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Stellar G… or C… address"
+          },
+          "minted": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "credit_limit": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "payment_tx": {
+            "type": "string",
+            "description": "Transaction hash"
+          },
+          "credit_tx": {
+            "type": "string",
+            "description": "Transaction hash"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

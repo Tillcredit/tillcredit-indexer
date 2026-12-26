@@ -162,7 +162,7 @@ func TestSkipsUnknownEvents(t *testing.T) {
 }
 
 func TestShapesCoverEveryContractEvent(t *testing.T) {
-	if len(Shapes) != 26 {
-		t.Fatalf("want 26 event shapes (5 pool + 7 voucher + 8 settlement + 6 governance), got %d", len(Shapes))
+	if len(Shapes) != 30 {
+		t.Fatalf("want 30 event shapes (8 pool + 7 voucher + 8 settlement + 7 governance), got %d", len(Shapes))
 	}
 }

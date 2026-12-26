@@ -2,6 +2,7 @@
 package api
 
 import (
+	_ "embed" // openapi.json
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -20,26 +21,51 @@ type Onboarder interface {
 	Onboard(r *http.Request, address string) (any, error)
 }
 
+// Options configures a Server. Only Origins is needed for a read-only API.
+type Options struct {
+	// Origins lists the browser origins allowed to call the API.
+	Origins []string
+	// Contracts are the indexed contract ids, written into /v1/export.
+	Contracts []string
+	// Demo enables POST /v1/demo/onboard when set.
+	Demo Onboarder
+	// DemoPerIP and DemoTotal cap onboardings per hour. Zero means 3 and 60.
+	DemoPerIP, DemoTotal int
+	// Reconciliation returns the last comparison with the contracts, or nil.
+	Reconciliation func() *store.Reconciliation
+}
+
 // Server wires handlers to the store.
 type Server struct {
-	store   *store.Store
-	origins []string
-	demo    Onboarder
+	store *store.Store
+	opt   Options
+	limit *limiter
 }
 
-// New returns a Server that reads from st, allows CORS requests from origins, and uses demo for onboarding.
-func New(st *store.Store, origins []string, demo Onboarder) *Server {
-	return &Server{store: st, origins: origins, demo: demo}
+// New returns a Server that reads from st.
+func New(st *store.Store, opt Options) *Server {
+	if opt.DemoPerIP == 0 {
+		opt.DemoPerIP = 3
+	}
+	if opt.DemoTotal == 0 {
+		opt.DemoTotal = 60
+	}
+	return &Server{store: st, opt: opt, limit: newLimiter(opt.DemoPerIP, opt.DemoTotal, time.Hour)}
 }
+
+//go:embed openapi.json
+var openAPI []byte
 
 // Handler builds the router.
-func (s *Server) Handler() http.Handler {
+func (s *Server) Handler() http.Handler { return s.router() }
+
+func (s *Server) router() chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Recoverer, s.cors, requestLog)
 	r.Use(middleware.Timeout(20 * time.Second))
 
 	r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"service": "tillcredit-indexer", "docs": "https://github.com/Tillcredit/tillcredit-indexer"})
+		writeJSON(w, http.StatusOK, map[string]string{"service": "tillcredit-indexer", "docs": "https://github.com/Tillcredit/tillcredit-indexer", "openapi": "/v1/openapi.json"})
 	})
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/health", s.health)
@@ -49,9 +75,15 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/dealers", s.dealers)
 		r.Get("/dealers/{address}/redemptions", s.dealerRedemptions)
 		r.Get("/funders/{address}", s.funder)
+		r.Get("/withdrawals", s.withdrawals)
+		r.Get("/export", s.export)
+		r.Get("/openapi.json", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(openAPI)
+		})
 		r.Get("/lots", s.lots)
 		r.Get("/lots/{id}", s.lot)
-		if s.demo != nil {
+		if s.opt.Demo != nil {
 			r.Post("/demo/onboard", s.onboard)
 		}
 	})
@@ -64,7 +96,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" && (slices.Contains(s.origins, origin) || slices.Contains(s.origins, "*")) {
+		if origin != "" && (slices.Contains(s.opt.Origins, origin) || slices.Contains(s.opt.Origins, "*")) {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
 			h.Set("Vary", "Origin")

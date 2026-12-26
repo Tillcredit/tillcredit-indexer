@@ -55,6 +55,12 @@ var Shapes = map[string]shape{
 	"payout_held":      {[]string{"lot_id", "account"}, []string{"amount"}},
 	"payout_claimed":   {[]string{"account"}, []string{"amount"}},
 
+	// Contracts v0.3.0.
+	"withdrawal_queued":   {[]string{"id", "funder"}, []string{"shares"}},
+	"withdrawal_filled":   {[]string{"id", "funder"}, []string{"amount", "shares", "shares_left"}},
+	"withdrawal_returned": {[]string{"id", "funder"}, []string{"shares"}},
+	"operator_changed":    {[]string{"operator"}, nil},
+
 	// Governance events, emitted by all three contracts.
 	"admin_proposed":    {[]string{"new_admin"}, nil},
 	"admin_changed":     {[]string{"new_admin"}, nil},
@@ -164,4 +170,21 @@ func (e Event) Amount(key string) (*big.Int, error) {
 func (e Event) Str(key string) string {
 	s, _ := e.Data[key].(string)
 	return s
+}
+
+// Check reports whether the event has the topics and data its shape requires.
+func (e Event) Check() error {
+	sh, ok := Shapes[e.Name]
+	if !ok {
+		return fmt.Errorf("event %s: unknown name %q", e.ID, e.Name)
+	}
+	if len(e.Topics) != 1+len(sh.topics) {
+		return fmt.Errorf("event %s %s: want %d topics, got %d", e.ID, e.Name, 1+len(sh.topics), len(e.Topics))
+	}
+	for _, k := range sh.data {
+		if _, has := e.Data[k]; !has {
+			return fmt.Errorf("event %s %s: missing data field %q", e.ID, e.Name, k)
+		}
+	}
+	return nil
 }

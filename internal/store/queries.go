@@ -20,6 +20,28 @@ type Health struct {
 	// SkippedLedgers counts ledgers that left the RPC retention window before being read.
 	// Above zero, history and totals may be incomplete.
 	SkippedLedgers int64 `json:"skipped_ledgers"`
+	// Reconciliation is the last comparison with the contracts; null until the first one ends.
+	Reconciliation *Reconciliation `json:"reconciliation"`
+}
+
+// Reconciliation is the outcome of comparing the indexed books with on-chain state.
+type Reconciliation struct {
+	CheckedAt  time.Time `json:"checked_at"`
+	Checks     int       `json:"checks"`
+	Mismatches int       `json:"mismatches"`
+}
+
+// Withdrawal is one place in the pool's withdrawal queue.
+type Withdrawal struct {
+	ID         int64     `json:"id"`
+	Funder     string    `json:"funder"`
+	Shares     string    `json:"shares"`
+	SharesLeft string    `json:"shares_left"`
+	Paid       string    `json:"paid"`
+	Status     string    `json:"status"`
+	QueuedAt   time.Time `json:"queued_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	TxHash     string    `json:"tx_hash"`
 }
 
 // Stats holds protocol-wide totals: counts of farmers, dealers and funders, and aggregate redeemed, repaid, paid-out and levy amounts.
@@ -85,6 +107,7 @@ type CreditLine struct {
 	WrittenOff      string    `json:"written_off"`
 }
 
+// DirectRepayment is a repayment made from a wallet instead of from a harvest lot.
 type DirectRepayment struct {
 	EventID string    `json:"event_id"`
 	Farmer  string    `json:"farmer"`
@@ -94,6 +117,7 @@ type DirectRepayment struct {
 	At      time.Time `json:"at"`
 }
 
+// FarmerHistory is everything the API returns for one farmer.
 type FarmerHistory struct {
 	CreditLine  *CreditLine       `json:"credit_line"`
 	Redemptions []Redemption      `json:"redemptions"`
@@ -113,8 +137,10 @@ type Dealer struct {
 
 // Funder is a funder's address with their share balance and deposited and withdrawn amounts.
 type Funder struct {
-	Address   string `json:"address"`
+	Address string `json:"address"`
+	// Shares includes the Queued ones, which wait in the withdrawal queue.
 	Shares    string `json:"shares"`
+	Queued    string `json:"queued"`
 	Deposited string `json:"deposited"`
 	Withdrawn string `json:"withdrawn"`
 }
@@ -277,13 +303,29 @@ func (s *Store) DealerRedemptions(ctx context.Context, dealer string) ([]Redempt
 
 // Funder returns the funder at address.
 func (s *Store) Funder(ctx context.Context, address string) (Funder, error) {
-	f := Funder{Address: address, Shares: "0", Deposited: "0", Withdrawn: "0"}
-	err := s.pool.QueryRow(ctx, `SELECT shares::text, deposited::text, withdrawn::text FROM funders WHERE address = $1`, address).
-		Scan(&f.Shares, &f.Deposited, &f.Withdrawn)
+	f := Funder{Address: address, Shares: "0", Queued: "0", Deposited: "0", Withdrawn: "0"}
+	err := s.pool.QueryRow(ctx, `SELECT shares::text, deposited::text, withdrawn::text,
+		(SELECT coalesce(sum(shares_left), 0)::text FROM withdrawals WHERE funder = $1 AND status = 'waiting')
+		FROM funders WHERE address = $1`, address).
+		Scan(&f.Shares, &f.Deposited, &f.Withdrawn, &f.Queued)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return f, fmt.Errorf("funder: %w", err)
 	}
 	return f, nil
+}
+
+// Withdrawals lists queue entries, optionally by funder and status (empty = no filter). Waiting
+// entries come first, in the order they will be paid.
+func (s *Store) Withdrawals(ctx context.Context, funder, status string) ([]Withdrawal, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, funder, shares::text, shares_left::text, paid::text, status, queued_at, updated_at, tx_hash
+		FROM withdrawals WHERE ($1 = '' OR funder = $1) AND ($2 = '' OR status = $2)
+		ORDER BY status = 'waiting' DESC, CASE WHEN status = 'waiting' THEN id END, id DESC LIMIT 200`, funder, status)
+	if err != nil {
+		return nil, fmt.Errorf("withdrawals: %w", err)
+	}
+	return collect(rows, func(r pgx.Row, w *Withdrawal) error {
+		return r.Scan(&w.ID, &w.Funder, &w.Shares, &w.SharesLeft, &w.Paid, &w.Status, &w.QueuedAt, &w.UpdatedAt, &w.TxHash)
+	})
 }
 
 const lotCols = `id, buyer, crop, price_per_kg::text, total_kg::text, status, paid_total::text, levy_total::text, created_at, updated_at`

@@ -40,11 +40,12 @@ func TestLoadDefaults(t *testing.T) {
 }
 
 func TestLoadReportsEveryProblem(t *testing.T) {
-	_, err := Load(env(map[string]string{"DATABASE_URL": "", "CREDIT_POOL_ID": "GABC", "PORT": "x"}))
+	_, err := Load(env(map[string]string{"DATABASE_URL": "", "CREDIT_POOL_ID": "GABC", "PORT": "x",
+		"SNAPSHOT_URL": "http://x", "RECONCILE_INTERVAL": "1s", "DEMO_LIMIT_TOTAL": "0"}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, want := range []string{"DATABASE_URL", "CREDIT_POOL_ID", "PORT"} {
+	for _, want := range []string{"DATABASE_URL", "CREDIT_POOL_ID", "PORT", "SNAPSHOT_URL", "RECONCILE_INTERVAL", "DEMO_LIMIT_TOTAL"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error missing %s: %v", want, err)
 		}
