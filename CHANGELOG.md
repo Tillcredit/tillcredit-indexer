@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0 (unreleased)
+
+### Added
+
+- The index is **checked against the contracts** every 10 minutes: total shares, lent principal and
+  farmers' debts. `/v1/health` reports the result.
+- **History survives a lost database.** `/v1/export` serves every event, a daily workflow publishes
+  it, and an empty database restores from it at startup.
+- Contracts v0.3.0: withdrawal queue (`/v1/withdrawals`, and `queued` on funders) and operator events.
+- OpenAPI 3.1 spec at `/v1/openapi.json`. Tests fail if it and the code disagree.
+- Rate limit on testnet onboarding: 3 per hour per IP and 60 in total, both configurable.
+
+### Fixed
+
+- CI failed on `main` after the linter was added.
+
 ## v0.2.0 (2026-12-24)
 
 ### Fixed

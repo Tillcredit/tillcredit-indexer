@@ -23,6 +23,8 @@ services:
         value: CBQXI6FE3WRO4IRSWWRPPNGCT3QOFQGBDX7G4QPA44FYTHCMCYOBNIOU
       - key: START_LEDGER
         value: "6418820"
+      - key: SNAPSHOT_URL
+        value: https://github.com/Tillcredit/tillcredit-indexer/releases/download/snapshot/testnet.jsonl
       - key: CORS_ORIGINS
         value: https://tillcredit.github.io
       - key: TOKEN_ASSET

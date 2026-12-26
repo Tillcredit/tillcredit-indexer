@@ -38,26 +38,31 @@ Soroban RPC getEvents ──► decode (XDR → typed event) ──► Postgres
 - **Ingest** (`internal/ingest`) polls `getEvents` for the three contract ids and pages with
   the RPC cursor. Each page and the cursor after it are written in one transaction, so a crash
   can't skip or double-count events.
-- **Decode** (`internal/events`) checks every event against the shapes of the 17 contract
+- **Decode** (`internal/events`) checks every event against the shapes of the 30 contract
   `#[contractevent]` structs. Amounts are kept as exact decimal strings (`i128`, 7 decimals).
 - **Project** (`internal/store`) inserts the raw event once (`ON CONFLICT DO NOTHING`) and only
   then updates the funders, dealers, credit_lines, redemptions, lots, deliveries and payouts tables.
+- **Reconcile** (`internal/reconcile`) compares total shares, lent principal and farmers' debts
+  with the contracts every 10 minutes. A difference that lasts is counted in `/v1/health`.
 - **Serve** (`internal/api`) is read-only JSON with CORS limited to the configured origins.
 
 ## API
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/v1/health` | last ingested ledger, seconds since last poll, ledgers missed |
+| GET | `/v1/health` | last ingested ledger, seconds since last poll, ledgers missed, last check against the contracts |
 | GET | `/v1/stats` | farmers, dealers, funders, redeemed, repaid, paid to farmers, levy |
 | GET | `/v1/activity?limit=20` | latest decoded events (1–200) |
 | GET | `/v1/farmers/{G…}` | credit line, redemptions, harvest payouts, direct repayments, money held to claim |
 | GET | `/v1/dealers` | dealers with redemption totals |
 | GET | `/v1/dealers/{G…}/redemptions` | one dealer's redemptions |
-| GET | `/v1/funders/{G…}` | shares, deposited and withdrawn |
+| GET | `/v1/funders/{G…}` | shares, queued shares, deposited and withdrawn |
+| GET | `/v1/withdrawals?funder=&status=` | withdrawal queue (`waiting`, `paid`, `returned`) |
 | GET | `/v1/lots?buyer=&status=` | lots (`open`, `paid`, `settled`, `cancelled`) |
 | GET | `/v1/lots/{id}` | lot, deliveries and payouts |
-| POST | `/v1/demo/onboard` | **testnet only**: `{"address":"G…"}` gets 500 TUSDC and a 300 TUSDC credit line (8%, 120 days), once per address |
+| GET | `/v1/export` | every event as JSON Lines, to restore a database |
+| GET | `/v1/openapi.json` | OpenAPI 3.1 description of this API ([source](internal/api/openapi.json)) |
+| POST | `/v1/demo/onboard` | **testnet only**: `{"address":"G…"}` gets 500 TUSDC and a 300 TUSDC credit line (8%, 120 days), once per address, 3 per hour per IP |
 
 Errors use the envelope `{"error":{"code":"…","message":"…"}}`.
 
@@ -104,7 +109,10 @@ refused when `NETWORK_PASSPHRASE` is the public network.
 - **Each set of contracts gets its own Postgres schema** (`tc_…`, derived from the three contract
   ids). Lot ids restart at 1 on a new deployment, so sharing tables would mix two histories.
   Changing the contract ids starts clean and keeps the old data.
-- **Losing the database, or a week offline, does not stop ingestion.** Public RPC keeps about 7
+- **A new database restores its own history.** A daily workflow publishes `/v1/export` as a release
+  asset. An empty database loads it from `SNAPSHOT_URL` and then continues from RPC. A snapshot of
+  other contracts, or one that is cut short, is refused.
+- **A week offline does not stop ingestion.** Public RPC keeps about 7
   days of events. If the saved position is older than that, the indexer resumes from the oldest
   ledger still available and reports the gap as `skipped_ledgers` in `/v1/health`. Above zero
   means history and totals may be incomplete. Balances and debts shown in the app come from the

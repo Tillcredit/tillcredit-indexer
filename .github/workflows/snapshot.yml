@@ -1,0 +1,43 @@
+name: Snapshot
+
+# Saves the public event history as a release asset once a day. A new or replaced database
+# restores itself from it at startup (SNAPSHOT_URL), even after RPC servers dropped the events.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: snapshot
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      API: https://tillcredit-indexer.onrender.com
+    steps:
+      - name: download
+        run: |
+          curl -fsS --retry 5 --retry-all-errors --max-time 120 "$API/v1/export" -o testnet.jsonl
+          want=$(head -1 testnet.jsonl | jq -e .events)
+          got=$(($(wc -l < testnet.jsonl) - 1))
+          echo "events: $got of $want"
+          test "$got" -eq "$want" && test "$got" -gt 0
+      - name: publish, unless it would lose history
+        run: |
+          gh release view snapshot >/dev/null 2>&1 || gh release create snapshot --prerelease \
+            --title "Event history snapshot" \
+            --notes "Public contract events, refreshed daily. Loaded by an empty indexer database at startup."
+          if gh release download snapshot -p testnet.jsonl -O old.jsonl 2>/dev/null; then
+            same=$(test "$(head -1 old.jsonl | jq -c .contracts)" = "$(head -1 testnet.jsonl | jq -c .contracts)" && echo yes || echo no)
+            if [ "$same" = yes ] && [ "$(head -1 testnet.jsonl | jq .events)" -lt "$(head -1 old.jsonl | jq .events)" ]; then
+              echo "::error::the API serves fewer events than the last snapshot; keeping the old one"
+              exit 1
+            fi
+          fi
+          gh release upload snapshot testnet.jsonl --clobber
