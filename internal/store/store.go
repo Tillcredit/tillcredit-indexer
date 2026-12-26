@@ -182,11 +182,49 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 			interest_repaid = interest_repaid + $3::numeric WHERE farmer = $1`, ev.Topic(0), v[0], v[1])
 
 	case "written_off":
-		v, err := amt(ev, "principal")
+		v, err := amts(ev, "principal", "interest")
 		if err != nil {
 			return err
 		}
-		return exec(`UPDATE credit_lines SET written_off = written_off + $2::numeric WHERE farmer = $1`, ev.Topic(0), v)
+		return exec(`UPDATE credit_lines SET written_off = written_off + $2::numeric,
+			interest_written_off = interest_written_off + $3::numeric WHERE farmer = $1`, ev.Topic(0), v[0], v[1])
+
+	case "withdrawal_queued":
+		id, err := ev.TopicInt(0)
+		if err != nil {
+			return err
+		}
+		v, err := amt(ev, "shares")
+		if err != nil {
+			return err
+		}
+		return exec(`INSERT INTO withdrawals (id, funder, shares, shares_left, status, queued_at, updated_at, tx_hash)
+			VALUES ($1, $2, $3::numeric, $3::numeric, 'waiting', $4, $4, $5)`, id, ev.Topic(1), v, at, ev.TxHash)
+
+	case "withdrawal_filled":
+		id, err := ev.TopicInt(0)
+		if err != nil {
+			return err
+		}
+		v, err := amts(ev, "amount", "shares", "shares_left")
+		if err != nil {
+			return err
+		}
+		if err := exec(`UPDATE withdrawals SET paid = paid + $2::numeric, shares_left = $3::numeric,
+			status = CASE WHEN $3::numeric = 0 THEN 'paid' ELSE 'waiting' END, updated_at = $4, tx_hash = $5
+			WHERE id = $1`, id, v[0], v[2], at, ev.TxHash); err != nil {
+			return err
+		}
+		return exec(`UPDATE funders SET shares = shares - $3::numeric, withdrawn = withdrawn + $2::numeric WHERE address = $1`,
+			ev.Topic(1), v[0], v[1])
+
+	case "withdrawal_returned":
+		// The shares never left the funder, so only the queue entry changes.
+		id, err := ev.TopicInt(0)
+		if err != nil {
+			return err
+		}
+		return exec(`UPDATE withdrawals SET status = 'returned', updated_at = $2, tx_hash = $3 WHERE id = $1`, id, at, ev.TxHash)
 
 	case "lot_created":
 		id, err := ev.TopicInt(0)
@@ -281,7 +319,7 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 		}
 		return exec(`UPDATE held_payouts SET amount = amount - $2::numeric WHERE account = $1`, ev.Topic(0), v)
 
-	case "admin_proposed", "admin_changed", "pause_changed", "upgrade_scheduled", "upgrade_cancelled", "upgraded":
+	case "operator_changed", "admin_proposed", "admin_changed", "pause_changed", "upgrade_scheduled", "upgrade_cancelled", "upgraded":
 		// Governance history is read from the event log through /v1/activity.
 		return nil
 
