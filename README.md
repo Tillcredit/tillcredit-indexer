@@ -99,7 +99,7 @@ The event decoder tests run against real `getEvents` output from the testnet dep
 | Alert when | Meaning |
 | --- | --- |
 | `tillcredit_ingest_lag_seconds > 300` | ingestion has stopped |
-| `increase(tillcredit_skipped_ledgers[1h]) > 0` | history was lost and needs a snapshot restore |
+| `delta(tillcredit_skipped_ledgers[1h]) > 0` | history was lost and needs a snapshot restore |
 | `tillcredit_reconciliation_mismatches > 0` | the index disagrees with the contracts |
 | `tillcredit_database_up == 0` | the database can't be read |
 
