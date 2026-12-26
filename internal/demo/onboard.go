@@ -297,7 +297,7 @@ func openCreditArgs(farmer string, expires time.Time) ([]xdr.ScVal, error) {
 	bps := xdr.Uint32(InterestBps)
 	unix := expires.Unix()
 	if unix < 0 {
-	return nil, fmt.Errorf("expiry %s is before the Unix epoch", expires)
+		return nil, fmt.Errorf("expiry %s is before the Unix epoch", expires)
 	}
 	exp := xdr.Uint64(uint64(unix))
 	return []xdr.ScVal{
