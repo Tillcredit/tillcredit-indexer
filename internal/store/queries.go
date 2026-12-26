@@ -85,6 +85,7 @@ type CreditLine struct {
 	WrittenOff      string    `json:"written_off"`
 }
 
+// DirectRepayment is a repayment made from a wallet instead of from a harvest lot.
 type DirectRepayment struct {
 	EventID string    `json:"event_id"`
 	Farmer  string    `json:"farmer"`
@@ -94,6 +95,7 @@ type DirectRepayment struct {
 	At      time.Time `json:"at"`
 }
 
+// FarmerHistory is everything the API returns for one farmer.
 type FarmerHistory struct {
 	CreditLine  *CreditLine       `json:"credit_line"`
 	Redemptions []Redemption      `json:"redemptions"`

@@ -22,6 +22,7 @@ const PageSize = 200
 // expiryMargin is how far past the oldest available ledger to resume after a gap.
 const expiryMargin = 20
 
+// Ingester polls contract events from Soroban RPC and stores them with their cursor.
 type Ingester struct {
 	rpc         *rpcclient.Client
 	store       *store.Store
