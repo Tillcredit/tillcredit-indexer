@@ -4,6 +4,9 @@
 
 ### Added
 
+- Contracts v0.4.0, all 13 new events. Lots show the weight each farmer signed for (`signed_kg`) and follow
+  corrections. Credit lines have `due_at` and `late_repayments`. Dealers have `pending` while they wait for
+  the guardian. Deploy this version before the contracts are upgraded: older versions skip these events.
 - `/v1/stats/daily?from=&to=`: money spent at dealers, repaid, paid to farmers and taken as levy, per
   UTC day. The days add up to the totals in `/v1/stats`.
 

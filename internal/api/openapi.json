@@ -1155,7 +1155,9 @@
           "principal_repaid",
           "interest_repaid",
           "fees",
-          "written_off"
+          "written_off",
+          "due_at",
+          "late_repayments"
         ],
         "properties": {
           "farmer": {
@@ -1202,6 +1204,15 @@
             "type": "string",
             "description": "Token base units (7 decimals) as a decimal string",
             "pattern": "^-?[0-9]+$"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the debt can first be written off"
+          },
+          "late_repayments": {
+            "type": "integer",
+            "description": "Debts cleared after their due date"
           }
         }
       },
@@ -1256,7 +1267,8 @@
           "address",
           "approved",
           "redeemed_total",
-          "redemptions"
+          "redemptions",
+          "pending"
         ],
         "properties": {
           "address": {
@@ -1273,6 +1285,10 @@
           },
           "redemptions": {
             "type": "integer"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Proposed by the admin, not yet confirmed by the guardian"
           }
         }
       },
@@ -1437,7 +1453,8 @@
         "type": "object",
         "required": [
           "farmer",
-          "kg"
+          "kg",
+          "signed_kg"
         ],
         "properties": {
           "farmer": {
@@ -1447,6 +1464,14 @@
           "kg": {
             "type": "string",
             "pattern": "^[0-9]+$"
+          },
+          "signed_kg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$",
+            "description": "Weight the farmer signed for. Different from kg means the farmer disputes the record"
           }
         }
       },
