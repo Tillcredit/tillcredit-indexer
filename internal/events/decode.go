@@ -61,6 +61,21 @@ var Shapes = map[string]shape{
 	"withdrawal_returned": {[]string{"id", "funder"}, []string{"shares"}},
 	"operator_changed":    {[]string{"operator"}, nil},
 
+	// Contracts v0.4.0.
+	"dealer_proposed":     {[]string{"dealer"}, nil},
+	"guardian_proposed":   {[]string{"guardian"}, nil},
+	"guardian_changed":    {[]string{"guardian"}, nil},
+	"limits_proposed":     {nil, []string{"max_line", "max_dealer_window"}},
+	"limits_changed":      {nil, []string{"max_line", "max_dealer_window"}},
+	"due_extended":        {[]string{"farmer"}, []string{"due_at"}},
+	"repaid_late":         {[]string{"farmer"}, []string{"due_at"}},
+	"reserve_added":       {[]string{"from"}, []string{"amount"}},
+	"reserve_removed":     {[]string{"to"}, []string{"amount"}},
+	"reserve_used":        {nil, []string{"amount"}},
+	"min_reserve_changed": {nil, []string{"bps"}},
+	"delivery_corrected":  {[]string{"lot_id", "farmer"}, []string{"old_kg", "new_kg"}},
+	"delivery_signed":     {[]string{"lot_id", "farmer"}, []string{"kg", "recorded_kg"}},
+
 	// Governance events, emitted by all three contracts.
 	"admin_proposed":    {[]string{"new_admin"}, nil},
 	"admin_changed":     {[]string{"new_admin"}, nil},
