@@ -137,7 +137,7 @@ refused when `NETWORK_PASSPHRASE` is the public network.
   means history and totals may be incomplete. Balances and debts shown in the app come from the
   contracts and are not affected.
 
-## Testnet deployment (v0.2.0)
+## Testnet deployment (v0.3.0)
 
 | | Contract |
 | --- | --- |
