@@ -64,3 +64,17 @@ func TestDemoRefusedOnPublicNetwork(t *testing.T) {
 		t.Fatalf("demo on mainnet must be refused, got %v", err)
 	}
 }
+
+func TestQuotedValues(t *testing.T) {
+	c, err := Load(env(map[string]string{"NETWORK_PASSPHRASE": `"` + network.TestNetworkPassphrase + `"`, "PORT": "'9090'"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.NetworkPassphrase != network.TestNetworkPassphrase || c.Port != 9090 {
+		t.Fatalf("quotes kept: %+v", c)
+	}
+	_, err = Load(env(map[string]string{"NETWORK_PASSPHRASE": `"` + network.PublicNetworkPassphrase + `"`, "DEMO_ENABLED": "true"}))
+	if err == nil || !strings.Contains(err.Error(), "public network") {
+		t.Fatalf("quotes got the demo past the public network check: %v", err)
+	}
+}

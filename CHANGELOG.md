@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `/v1/stats/daily?from=&to=`: money spent at dealers, repaid, paid to farmers and taken as levy, per
+  UTC day. The days add up to the totals in `/v1/stats`.
+
+### Fixed
+
+- The quick start failed: `source .env` broke on the unquoted network passphrase. It is now quoted, and
+  quoted values also work with `docker run --env-file`. A quoted public passphrase can no longer get past
+  the check that refuses the demo endpoint on mainnet.
+
 ## v0.3.0 (2026-12-29)
 
 ### Added

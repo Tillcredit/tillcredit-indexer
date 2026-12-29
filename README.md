@@ -52,6 +52,7 @@ Soroban RPC getEvents ──► decode (XDR → typed event) ──► Postgres
 | --- | --- | --- |
 | GET | `/v1/health` | last ingested ledger, seconds since last poll, ledgers missed, last check against the contracts |
 | GET | `/v1/stats` | farmers, dealers, funders, redeemed, repaid, paid to farmers, levy |
+| GET | `/v1/stats/daily?from=&to=` | money moved per UTC day, up to 366 days (default: the last 30) |
 | GET | `/v1/activity?limit=20` | latest decoded events (1–200) |
 | GET | `/v1/farmers/{G…}` | credit line, redemptions, harvest payouts, direct repayments, money held to claim |
 | GET | `/v1/dealers` | dealers with redemption totals |

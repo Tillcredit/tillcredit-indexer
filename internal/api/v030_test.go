@@ -233,7 +233,7 @@ func TestOpenAPIListsExactlyTheRoutes(t *testing.T) {
 func TestOpenAPISchemasMatchTheJSON(t *testing.T) {
 	doc := loadSpec(t)
 	for name, v := range map[string]any{
-		"Health": store.Health{}, "Reconciliation": store.Reconciliation{}, "Stats": store.Stats{},
+		"Health": store.Health{}, "Reconciliation": store.Reconciliation{}, "Stats": store.Stats{}, "DailyStats": store.DailyStats{},
 		"Activity":   store.Activity{Topics: json.RawMessage("[]"), Data: json.RawMessage("{}")},
 		"Redemption": store.Redemption{}, "Payout": store.Payout{}, "DirectRepayment": store.DirectRepayment{},
 		"CreditLine": store.CreditLine{}, "FarmerHistory": store.FarmerHistory{}, "Dealer": store.Dealer{},
