@@ -45,7 +45,8 @@ func (c Config) ContractIDs() []string {
 }
 
 // Load reads the environment through getenv (os.Getenv in production).
-func Load(getenv func(string) string) (Config, error) {
+func Load(lookup func(string) string) (Config, error) {
+	getenv := func(k string) string { return unquote(lookup(k)) }
 	var errs []error
 	req := func(k string) string {
 		v := strings.TrimSpace(getenv(k))
@@ -144,6 +145,16 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	return c, nil
+}
+
+// unquote drops one pair of quotes around a value. A shell removes them when it reads .env, but
+// docker --env-file passes them on.
+func unquote(v string) string {
+	v = strings.TrimSpace(v)
+	if n := len(v); n >= 2 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
+		return v[1 : n-1]
+	}
+	return v
 }
 
 // FromEnv loads configuration from the process environment.
