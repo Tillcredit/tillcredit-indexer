@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `/v1/stats/daily?from=&to=`: money spent at dealers, repaid, paid to farmers and taken as levy, per
+  UTC day. The days add up to the totals in `/v1/stats`.
+
 ## v0.3.0 (2026-12-29)
 
 ### Added

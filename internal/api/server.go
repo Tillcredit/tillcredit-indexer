@@ -73,6 +73,7 @@ func (s *Server) router() chi.Router {
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/health", s.health)
 		r.Get("/stats", s.stats)
+		r.Get("/stats/daily", s.statsDaily)
 		r.Get("/activity", s.activity)
 		r.Get("/farmers/{address}", s.farmer)
 		r.Get("/dealers", s.dealers)

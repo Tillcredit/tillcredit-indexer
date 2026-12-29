@@ -69,6 +69,68 @@
         }
       }
     },
+    "/v1/stats/daily": {
+      "get": {
+        "summary": "Money moved per UTC day, oldest first, quiet days included",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DailyStats"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "First day. Default: 29 days before `to`. At most 366 days can be read at once."
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Last day, included. Default: today."
+            }
+          }
+        ]
+      }
+    },
     "/v1/activity": {
       "get": {
         "summary": "Latest contract events",
@@ -858,6 +920,43 @@
             "pattern": "^-?[0-9]+$"
           },
           "levy_total": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          }
+        }
+      },
+      "DailyStats": {
+        "type": "object",
+        "required": [
+          "day",
+          "redeemed",
+          "repaid",
+          "paid_to_farmers",
+          "levy"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC day"
+          },
+          "redeemed": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "repaid": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "paid_to_farmers": {
+            "type": "string",
+            "description": "Token base units (7 decimals) as a decimal string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "levy": {
             "type": "string",
             "description": "Token base units (7 decimals) as a decimal string",
             "pattern": "^-?[0-9]+$"
