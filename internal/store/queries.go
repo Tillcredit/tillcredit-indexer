@@ -105,6 +105,10 @@ type CreditLine struct {
 	InterestRepaid  string    `json:"interest_repaid"`
 	Fees            string    `json:"fees"`
 	WrittenOff      string    `json:"written_off"`
+	// DueAt is when the debt can first be written off.
+	DueAt time.Time `json:"due_at"`
+	// LateRepayments counts debts this farmer cleared after their due date.
+	LateRepayments int `json:"late_repayments"`
 }
 
 // DirectRepayment is a repayment made from a wallet instead of from a harvest lot.
@@ -129,8 +133,10 @@ type FarmerHistory struct {
 
 // Dealer is a dealer's address, approval status and redemption totals.
 type Dealer struct {
-	Address       string `json:"address"`
-	Approved      bool   `json:"approved"`
+	Address  string `json:"address"`
+	Approved bool   `json:"approved"`
+	// Pending means the admin proposed this dealer and the guardian has not confirmed it.
+	Pending       bool   `json:"pending"`
 	RedeemedTotal string `json:"redeemed_total"`
 	Redemptions   int64  `json:"redemptions"`
 }
@@ -163,6 +169,8 @@ type Lot struct {
 type Delivery struct {
 	Farmer string `json:"farmer"`
 	Kg     string `json:"kg"`
+	// SignedKg is the weight the farmer signed for, or null. If it is not Kg, they dispute the record.
+	SignedKg *string `json:"signed_kg"`
 }
 
 // LotDetail is a Lot together with its deliveries and payouts.
@@ -237,10 +245,11 @@ func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, erro
 	h := FarmerHistory{Redemptions: []Redemption{}, Payouts: []Payout{}, Repayments: []DirectRepayment{}, Held: "0"}
 	var c CreditLine
 	err := s.pool.QueryRow(ctx, `SELECT farmer, credit_limit::text, interest_bps, expires_at, opened_at, drawn::text,
-		principal_repaid::text, interest_repaid::text, fees::text, written_off::text
+		principal_repaid::text, interest_repaid::text, fees::text, written_off::text,
+		coalesce(due_at, expires_at + interval '2160 hours'), late_repayments
 		FROM credit_lines WHERE farmer = $1`, address).Scan(
 		&c.Farmer, &c.CreditLimit, &c.InterestBps, &c.ExpiresAt, &c.OpenedAt, &c.Drawn,
-		&c.PrincipalRepaid, &c.InterestRepaid, &c.Fees, &c.WrittenOff)
+		&c.PrincipalRepaid, &c.InterestRepaid, &c.Fees, &c.WrittenOff, &c.DueAt, &c.LateRepayments)
 	switch {
 	case err == nil:
 		h.CreditLine = &c
@@ -281,14 +290,14 @@ func (s *Store) Farmer(ctx context.Context, address string) (FarmerHistory, erro
 
 // Dealers returns all known dealers.
 func (s *Store) Dealers(ctx context.Context) ([]Dealer, error) {
-	rows, err := s.pool.Query(ctx, `SELECT d.address, d.approved, coalesce(sum(r.amount), 0)::text, count(r.event_id)
+	rows, err := s.pool.Query(ctx, `SELECT d.address, d.approved, d.pending, coalesce(sum(r.amount), 0)::text, count(r.event_id)
 		FROM dealers d LEFT JOIN redemptions r ON r.dealer = d.address
-		GROUP BY d.address, d.approved ORDER BY d.approved DESC, d.address`)
+		GROUP BY d.address, d.approved, d.pending ORDER BY d.approved DESC, d.pending DESC, d.address`)
 	if err != nil {
 		return nil, fmt.Errorf("dealers: %w", err)
 	}
 	return collect(rows, func(r pgx.Row, d *Dealer) error {
-		return r.Scan(&d.Address, &d.Approved, &d.RedeemedTotal, &d.Redemptions)
+		return r.Scan(&d.Address, &d.Approved, &d.Pending, &d.RedeemedTotal, &d.Redemptions)
 	})
 }
 
@@ -353,11 +362,12 @@ func (s *Store) Lot(ctx context.Context, id int64) (LotDetail, error) {
 		}
 		return d, fmt.Errorf("lot: %w", err)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT farmer, kg::text FROM deliveries WHERE lot_id = $1 ORDER BY farmer`, id)
+	rows, err := s.pool.Query(ctx, `SELECT d.farmer, d.kg::text, s.kg::text
+		FROM deliveries d LEFT JOIN signatures s USING (lot_id, farmer) WHERE d.lot_id = $1 ORDER BY d.farmer`, id)
 	if err != nil {
 		return d, fmt.Errorf("deliveries: %w", err)
 	}
-	if d.Deliveries, err = collect(rows, func(r pgx.Row, x *Delivery) error { return r.Scan(&x.Farmer, &x.Kg) }); err != nil {
+	if d.Deliveries, err = collect(rows, func(r pgx.Row, x *Delivery) error { return r.Scan(&x.Farmer, &x.Kg, &x.SignedKg) }); err != nil {
 		return d, err
 	}
 	rows, err = s.pool.Query(ctx, `SELECT `+payoutCols+` FROM payouts WHERE lot_id = $1 ORDER BY at, event_id`, id)

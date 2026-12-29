@@ -142,8 +142,26 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 
 	case "dealer_approved", "dealer_revoked":
 		return exec(`INSERT INTO dealers (address, approved, updated_at) VALUES ($1, $2, $3)
-			ON CONFLICT (address) DO UPDATE SET approved = $2, updated_at = $3`,
+			ON CONFLICT (address) DO UPDATE SET approved = $2, pending = false, updated_at = $3`,
 			ev.Topic(0), ev.Name == "dealer_approved", at)
+
+	case "dealer_proposed":
+		return exec(`INSERT INTO dealers (address, approved, pending, updated_at) VALUES ($1, false, true, $2)
+			ON CONFLICT (address) DO UPDATE SET pending = true, updated_at = $2`, ev.Topic(0), at)
+
+	case "due_extended":
+		v, err := amt(ev, "due_at")
+		if err != nil {
+			return err
+		}
+		due, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return fmt.Errorf("due_at: %w", err)
+		}
+		return exec(`UPDATE credit_lines SET due_at = to_timestamp($2) WHERE farmer = $1`, ev.Topic(0), due)
+
+	case "repaid_late":
+		return exec(`UPDATE credit_lines SET late_repayments = late_repayments + 1 WHERE farmer = $1`, ev.Topic(0))
 
 	case "credit_opened":
 		v, err := amts(ev, "limit", "interest_bps", "expires_at")
@@ -157,7 +175,7 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 		return exec(`INSERT INTO credit_lines (farmer, credit_limit, interest_bps, expires_at, opened_at)
 			VALUES ($1, $2::numeric, $3::int, to_timestamp($4), $5)
 			ON CONFLICT (farmer) DO UPDATE SET credit_limit = $2::numeric, interest_bps = $3::int,
-				expires_at = to_timestamp($4), opened_at = $5, drawn = 0`,
+				expires_at = to_timestamp($4), opened_at = $5, drawn = 0, due_at = NULL`,
 			ev.Topic(0), v[0], v[1], exp, at)
 
 	case "redeemed":
@@ -253,6 +271,37 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 		}
 		return exec(`UPDATE lots SET total_kg = total_kg + $2::numeric, updated_at = $3 WHERE id = $1`, id, kg, at)
 
+	case "delivery_corrected":
+		id, err := ev.TopicInt(0)
+		if err != nil {
+			return err
+		}
+		v, err := amts(ev, "old_kg", "new_kg")
+		if err != nil {
+			return err
+		}
+		if v[1] == "0" {
+			err = exec(`DELETE FROM deliveries WHERE lot_id = $1 AND farmer = $2`, id, ev.Topic(1))
+		} else {
+			err = exec(`UPDATE deliveries SET kg = $3::numeric WHERE lot_id = $1 AND farmer = $2`, id, ev.Topic(1), v[1])
+		}
+		if err != nil {
+			return err
+		}
+		return exec(`UPDATE lots SET total_kg = total_kg + $3::numeric - $2::numeric, updated_at = $4 WHERE id = $1`, id, v[0], v[1], at)
+
+	case "delivery_signed":
+		id, err := ev.TopicInt(0)
+		if err != nil {
+			return err
+		}
+		kg, err := amt(ev, "kg")
+		if err != nil {
+			return err
+		}
+		return exec(`INSERT INTO signatures (lot_id, farmer, kg, signed_at) VALUES ($1, $2, $3::numeric, $4)
+			ON CONFLICT (lot_id, farmer) DO UPDATE SET kg = $3::numeric, signed_at = $4`, id, ev.Topic(1), kg, at)
+
 	case "lot_paid":
 		id, err := ev.TopicInt(0)
 		if err != nil {
@@ -321,6 +370,11 @@ func project(ctx context.Context, tx pgx.Tx, ev events.Event) error {
 
 	case "operator_changed", "admin_proposed", "admin_changed", "pause_changed", "upgrade_scheduled", "upgrade_cancelled", "upgraded":
 		// Governance history is read from the event log through /v1/activity.
+		return nil
+
+	case "guardian_proposed", "guardian_changed", "limits_proposed", "limits_changed", "min_reserve_changed",
+		"reserve_added", "reserve_removed", "reserve_used":
+		// The current values are one contract read away; the history is in /v1/activity.
 		return nil
 
 	case "disbursed", "repaid", "loss_recorded":

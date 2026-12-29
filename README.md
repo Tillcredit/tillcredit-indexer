@@ -38,7 +38,7 @@ Soroban RPC getEvents ──► decode (XDR → typed event) ──► Postgres
 - **Ingest** (`internal/ingest`) polls `getEvents` for the three contract ids and pages with
   the RPC cursor. Each page and the cursor after it are written in one transaction, so a crash
   can't skip or double-count events.
-- **Decode** (`internal/events`) checks every event against the shapes of the 30 contract
+- **Decode** (`internal/events`) checks every event against the shapes of the 43 contract
   `#[contractevent]` structs. Amounts are kept as exact decimal strings (`i128`, 7 decimals).
 - **Project** (`internal/store`) inserts the raw event once (`ON CONFLICT DO NOTHING`) and only
   then updates the funders, dealers, credit_lines, redemptions, lots, deliveries and payouts tables.
